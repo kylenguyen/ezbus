@@ -34,9 +34,11 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- Fetched in parallel with stop.js, which imports them, rather than after.
-         route-logic.js (for the shared haversine) itself imports origin.js, so
-         all three pure modules are named here. -->
+         route-logic.js (for the shared haversine) and arrival-cells.js (the
+         arrival rows) themselves import origin.js, so all four pure modules are
+         named here. -->
     <link rel="modulepreload" href="/origin.js" />
+    <link rel="modulepreload" href="/arrival-cells.js" />
     <link rel="modulepreload" href="/route-logic.js" />
     <link rel="modulepreload" href="/stop-logic.js" />
     <link rel="stylesheet" href="/styles.css" />
@@ -86,6 +88,7 @@
            the page h1); stop.js rewrites it — identically — once /api/stop
            lands. Unknown codes keep the skeleton until the guard renders. -->
       <div id="sp-plate"><div class="card sp-plate skeleton" aria-hidden="true"><div class="card-head"><div class="card-title"><span class="sk sk-code"></span><span class="sk sk-name"></span><span class="sk sk-sub"></span></div></div></div></div>
+      <p id="sp-pin-note" class="sp-pin-note" role="status"></p>
 
       <!-- The navigation tip, the same element the board's index.html carries
            and for the same reasons: empty and `hidden` in the markup, filled by

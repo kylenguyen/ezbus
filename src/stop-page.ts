@@ -89,7 +89,7 @@ export const buildStopPlate = (
   const name = escapeHtml(stop.description);
   const road = escapeHtml(stop.roadName);
   const flip = opposite
-    ? `<a class="sp-act" href="/stop/${escapeHtml(opposite.code)}">⇄ Opposite · ${escapeHtml(opposite.description)}</a>`
+    ? `<a class="sp-act" href="/stop/${escapeHtml(opposite.code)}"><span class="ic ic-swap" aria-hidden="true"></span> Opposite · ${escapeHtml(opposite.description)}</a>`
     : '';
   return (
     `<div id="sp-plate"><div class="card sp-plate">` +
@@ -99,7 +99,7 @@ export const buildStopPlate = (
     `<span class="card-name">${name}<span class="visually-hidden"> (${code})${stop.roadName ? ', ' : ''}</span></span>` +
     `<span class="card-sub">${stop.roadName ? `<span class="meta-where">${road}</span>` : ''}</span>` +
     `</h1>` +
-    `<button class="pin" type="button" data-act="pin" aria-pressed="false" aria-label="Pin ${name}" title="Keep this stop at the top">☆</button>` +
+    `<button class="pin" type="button" data-act="pin" aria-pressed="false" aria-label="Pin ${name}" title="Keep this stop at the top"><span class="ic ic-star-line" aria-hidden="true"></span></button>` +
     `</div>` +
     `<div class="sp-acts"><button type="button" class="sp-act" data-act="share">Share</button>${flip}</div>` +
     `</div></div>`

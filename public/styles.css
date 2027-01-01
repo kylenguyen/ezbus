@@ -2702,6 +2702,20 @@ a.card-link {
   height: 2.1rem;
 }
 
+.sp-pin-note {
+  margin: 0.4rem 0 0;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.sp-pin-note:empty {
+  display: none;
+}
+
+.sp-pin-note a {
+  color: var(--accent);
+}
+
 /* The plate's verbs — Share, and the flip to the opposite kerb. The .g-actions
    idiom (bare accent verbs, 44px targets) on the plate's own surface. */
 .sp-acts {
@@ -2715,6 +2729,7 @@ a.card-link {
 .sp-act {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 2.75rem;
   padding: 0.3rem 0;
   border: 0;
@@ -2745,6 +2760,12 @@ a.card-link {
 }
 
 /* --- "Today at this stop" --- */
+
+.sp-holiday {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--text);
+  font-size: 0.85rem;
+}
 
 /* The day control reuses .dir-toggle wholesale (three buttons instead of two);
    this only trims the gap to the eyebrow above it. */
@@ -2810,8 +2831,16 @@ a.card-link {
 
 .sp-code-entry {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.6rem;
+}
+
+.sp-code-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.85rem;
 }
 
 /* The same field dressing as the finder's search box; type="text" because the

@@ -88,6 +88,13 @@ describe('buildStopPlate', () => {
     assert.equal(textOf(h1[1]).replace(/\s+/g, ' ').trim(), '10001Blk 101 (10001)'.replace(/\s+/g, ' '));
     assert.ok(!bare.includes('meta-where'));
   });
+
+  it('the plate draws its icons from the set', () => {
+    assert.ok(html.includes('ic ic-star-line'));
+    assert.ok(html.includes('ic ic-swap'));
+    assert.ok(!html.includes('☆'));
+    assert.ok(!html.includes('⇄'));
+  });
 });
 
 describe('buildStopSched', () => {
