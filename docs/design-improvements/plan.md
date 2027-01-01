@@ -50,7 +50,7 @@ Out of scope:
 
 | Requirement | Tasks | Proven by |
 |---|---|---|
-| A1.1 Old times are marked, with their age | T1, T4, T7, T8, T9 | J1 |
+| A1.1 Old times are marked, with their age | T1, T4, T7, T8, T9, T18 | J1 |
 | A1.2 A bus long past its time is not shown as arriving | T4, T7, T8, T9 | J1, and "drops a bus more than two minutes past its time" |
 | A1.3 The asterisk is explained on the first screen | T4, T7, T8, T9 | J1 |
 | A1.4 An empty stop says when the next bus starts | T2, T5, T7, T8 | J2 |
@@ -140,6 +140,7 @@ Out of scope:
 | T15 | Hold stop and route pages still while they load | T13 | 7 | worker |
 | T16 | Use one set of text sizes and tidy links, outlines and cards | T14, T15 | 8 | worker |
 | T17 | Show the walk after a location tap, and the buses a card unfolds | T16 | 9 | worker |
+| T18 | Mark old times only on cards the page refreshes | T17 | 10 | worker |
 
 ## Tasks
 
@@ -761,6 +762,26 @@ Out of scope:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser. In a fresh browser open `/bus/139` and tap `Use my location`: the panel reads `You board here · 161 m`. Then open `/` with stop 52008 pinned and tap `Show all 24 buses`: the page does not scroll. Tap `Show fewer buses`: the button is on screen.
 - out_of_scope: writing the board's origin from a route page, and the anchor ladder.
 
+### T18: Mark old times only on cards the page refreshes
+- depends_on: [T17]
+- executor: worker
+- files: `public/app.js`, `src/board-card.test.ts`
+- context:
+  - Outcome: with the feed healthy, no card on the board ever says its times are old, however long the page is open or however fast the rider scrolls. With the feed down, every card on screen still says so.
+  - `refreshArrivals` asks only for cards in `visible` and for the pins, so the times of every other card pass 50 s in normal use. `paintBodies` then draws `Times are 1 min old. Trying again.` on cards nobody is retrying, and a fast scroll shows it.
+  - `observer` adds a card to `visible` when it comes within 200 px of the screen. If its times are over `REFRESH_ON_VIEW_MS` old, it sets `heldUntil`, repaints and asks for new times, and the repaint after that request draws the notice if the times are still old. So a card that enters the screen needs no notice before then.
+  - `observer` is null where `IntersectionObserver` is missing; then every card is refreshed.
+- steps:
+  1. In `renderServices` in `public/app.js`, draw the old-times line only when `observer` is null or `visible` has the stop's code; otherwise `notice` is `''`. Say why in a short comment. Change nothing in `refreshArrivals`, `observer` or `timesNotice`.
+- test_cases:
+  - "marks old times only where the page refreshes them": `renderServices` contains `visible.has(stop.code)` before `timesOld(`.
+- verify:
+  1. `npm run build` → expect: exit 0, no errors.
+  2. `npm run build; node --test dist/board-card.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the name above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser. Open `/` with stops 52021 and 52008 pinned and the location in use, wait 75 s and scroll to the bottom at once: no card shows the old-times line. Then run `curl 'localhost:9099/_mode?set=500'` and wait 75 s: every card on screen shows it.
+- out_of_scope: the stop and route pages, and which stops a refresh asks for.
+
 ## End-to-end verification
 
 Run in the integration worktree on `feature/design-improvements` once every task is merged. Every check must pass and every journey be proven before the feature is reported done.
@@ -830,6 +851,6 @@ Branch-wide checks, besides Install, Build, Typecheck, Lint and the whole suite 
 
 ## Execution notes
 
-- T7 to T17 change pages that no test can load, so each has a gate that looks at them with the made-up feed before it lands.
+- T7 to T18 change pages that no test can load, so each has a gate that looks at them with the made-up feed before it lands.
 - The journeys need ports 8090 and 9099 free. Don't run two of them at once, because they share the feed's mode.
 - Not provable here, and for the user after merge: icons and the location prompt on a real iPhone and a real Android phone.
