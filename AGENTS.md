@@ -333,7 +333,9 @@ public/app.js  ──GET /api/board?lat&lon&pinned──▶  index.ts
 One route, three answers: `/api/places` decides what a query means rather than
 making the client guess. Six digits are a postal code (`PlaceIndex.get`), five
 are a stop code (`StopIndex.get`, the escape hatch), anything else is an address
-search (`PlaceIndex.search`, ≤10 rows). `GET /api/stops` is **gone** — it 404s,
+search (`PlaceIndex.search`, ≤10 rows). Stop names and bus numbers are answered
+by [src/finder-links.ts](src/finder-links.ts), as links to their pages, never as
+places to rank the board from. `GET /api/stops` is **gone** — it 404s,
 which is deliberate: a page opened before a deploy goes on running the `app.js`
 it already loaded until someone reloads it, and a 404 makes that copy's existing
 `catch` say "Search is unavailable right now." over a working board, where a 200
@@ -383,9 +385,11 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 - [src/stops.ts](src/stops.ts) — the whole stop list in memory; linear-scan
   nearest-neighbour, refreshed daily. A few thousand rows, so no index and no
   database. Keep it that way. It has **no `search()` any more** — the finder
-  searches addresses, and all that is left here for a 5-digit code is `get()`,
-  an exact `Map` lookup. Adding a scan back would put a second, worse finder
-  beside the indexed one.
+  searches addresses, stop names are answered by
+  [src/finder-links.ts](src/finder-links.ts) against `all()` as links to their
+  pages, never as places to rank the board from, and all that is left here for a
+  5-digit code is `get()`, an exact `Map` lookup. Adding a scan back would put a
+  second, worse finder beside the indexed one.
 - [src/places.ts](src/places.ts) — 121,360 addresses read from
   `data/sg-places.json.gz` into an inverted index over building and road names.
   Loaded synchronously *after* `listen()`, ~180 ms, ~38 MB retained. No refresh

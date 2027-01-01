@@ -5,6 +5,7 @@ import express from 'express';
 import { arrivalsForMany, type StopArrivals } from './arrivals.js';
 import { BUSES_LIST_TARGET, buildBusesIndex } from './buses-page.js';
 import { config, mockMode } from './config.js';
+import { finderLinks } from './finder-links.js';
 import { upstreamStats } from './lta.js';
 import { PlaceIndex } from './places.js';
 import {
@@ -335,7 +336,16 @@ app.get('/api/places', (req, res) => {
   }
 
   res.set('cache-control', 'private, max-age=300');
-  const body: PlacesResponse = { places: resolveQuery(query) };
+  const body: PlacesResponse = {
+    places: resolveQuery(query),
+    links: finderLinks(query, {
+      bus: (serviceNo) => {
+        const service = routes.get(serviceNo);
+        return service ? { serviceNo: service.serviceNo, summary: busLinkSummary(service) } : null;
+      },
+      stops: [...stops.all()],
+    }),
+  };
   res.json(body);
 });
 
@@ -365,6 +375,18 @@ const directionEndpoints = (
   const lastCode = direction?.stops[direction.stops.length - 1];
   if (firstCode === undefined || lastCode === undefined) return null;
   return { origin: joinRouteStop(firstCode), destination: joinRouteStop(lastCode) };
+};
+
+/**
+ * A bus link's summary: the same joined endpoints `relatedRows` uses, as plain
+ * text with no symbol in front of a loop.
+ */
+const busLinkSummary = (service: RouteService): string => {
+  const ends = directionEndpoints(service.directions.get(1) ?? service.directions.get(2));
+  if (!ends) return '';
+  return service.loop
+    ? `Loop at ${service.loopDesc || ends.origin.description}`
+    : `${ends.origin.description} → ${ends.destination.description}`;
 };
 
 /**

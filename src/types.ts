@@ -30,8 +30,15 @@ export interface Place {
   lon: number;
 }
 
+/** A bus or stop named by the finder, offered as a link to its page rather than
+ *  a row to rank the board from. */
+export type FinderLink =
+  | { kind: 'bus'; serviceNo: string; summary: string }
+  | { kind: 'stop'; code: string; description: string; roadName: string };
+
 export interface PlacesResponse {
   places: Place[];
+  links: FinderLink[];
 }
 
 /**
