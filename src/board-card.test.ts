@@ -61,6 +61,18 @@ describe('board card rows', () => {
     assert.ok(notice < head, 'the old-times line must sit above the rows');
   });
 
+  it('marks old times only where the page refreshes them', () => {
+    const body = fn('renderServices');
+    const visibleCheck = body.indexOf('visible.has(stop.code)');
+    const notice = body.indexOf('timesOld(');
+    assert.notEqual(visibleCheck, -1, 'renderServices must check whether the stop is visible');
+    assert.notEqual(notice, -1, 'renderServices must draw the old-times notice');
+    assert.ok(
+      visibleCheck < notice,
+      'the old-times notice must come after the visibility check',
+    );
+  });
+
   it('asks again when the connection returns', () => {
     const from = appSource.indexOf("addEventListener('online'");
     assert.notEqual(from, -1, 'app.js must listen for the online event');

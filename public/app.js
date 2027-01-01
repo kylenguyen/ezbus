@@ -574,7 +574,12 @@ function renderTags(bus, now) {
 function renderServices(stop) {
   const now = Date.now();
   if (stop.services === null) return '<p class="card-msg">Timings unavailable — will retry.</p>';
-  const notice = timesOld(timesNotice({ asOf: stop.asOf, now, heldUntil: stop.heldUntil }));
+  // Without an observer every card is refreshed; with one, only visible cards are
+  // asked for, so off-screen cards that merely aged must not claim to be retrying.
+  const notice =
+    observer === null || visible.has(stop.code)
+      ? timesOld(timesNotice({ asOf: stop.asOf, now, heldUntil: stop.heldUntil }))
+      : '';
   if (stop.services.length === 0) {
     const message = noBusesMessage({ firstBuses: stop.firstBuses, now: new Date(now) });
     return `${notice}<p class="card-msg">${escape(message)}</p>`;
