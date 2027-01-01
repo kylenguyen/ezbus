@@ -353,7 +353,10 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   writes the board's `pins.v1` and reads `loc.v1`, never prompting for location
 - [public/stop-logic.js](public/stop-logic.js) — the stop page's pure decision
   logic: no DOM, `fetch`, storage or clock, `now` is a parameter; unit tested
-  from `src/stop-logic.test.ts` via the same computed specifier as `origin.js`
+  from `src/stop-logic.test.ts` via the same computed specifier as `origin.js`.
+  It holds the public holiday list for Singapore, which must be extended every
+  year once the Ministry of Manpower announces the next year's dates; a year
+  with no entries falls back to the day of the week
 - [public/route.html](public/route.html) + [src/route-page.ts](src/route-page.ts)
   — the route page (`/bus/:service`). The server injects the head tags, the
   header (whose `<h1>` is the route) and `#rt-static`: the "at a glance" facts,

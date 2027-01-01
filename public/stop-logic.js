@@ -67,22 +67,117 @@ export function parseStopPath(pathname) {
 
 // --- the schedule's calendar -------------------------------------------------
 
+// Singapore public holidays from the Ministry of Manpower's 2027 list
+// (https://mom.gov.sg/newsroom/press-releases/2026/0618-public-holidays-for-2027).
+// Extend this table with each new year's dates once MOM announces them; a year
+// with no entries falls back to the day of the week.
+const HOLIDAYS = {
+  '2027-01-01': "New Year's Day",
+  '2027-02-06': 'Chinese New Year',
+  '2027-02-07': 'Chinese New Year',
+  '2027-02-08': 'Chinese New Year holiday',
+  '2027-03-10': 'Hari Raya Puasa',
+  '2027-03-26': 'Good Friday',
+  '2027-05-01': 'Labour Day',
+  '2027-05-17': 'Hari Raya Haji',
+  '2027-05-20': 'Vesak Day',
+  '2027-08-09': 'National Day',
+  '2027-10-28': 'Deepavali',
+  '2027-12-25': 'Christmas Day',
+};
+
+/** The local-calendar YYYY-MM-DD key of a date, or null for an invalid date. */
+function dateKey(date) {
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return null;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * The public holiday on this date in the phone's own calendar, or null.
+ *
+ * @param {unknown} date
+ * @returns {string | null}
+ */
+export function holidayName(date) {
+  const key = dateKey(date);
+  return key !== null && Object.hasOwn(HOLIDAYS, key) ? HOLIDAYS[key] : null;
+}
+
 /**
  * Which schedule column a date falls under, in the en-SG week the timetable is
  * published for: Saturday, Sunday, or everything else as a weekday. Singapore
- * public holidays run Sunday schedules, and this function does not know that —
- * out of scope, accepted imprecision, and the reason the schedule table is a
- * user-switchable control rather than a single silent column. Anything that is
- * not a valid Date reads as a weekday, the commonest answer.
+ * public holidays run Sunday schedules, so a listed holiday is 'sun' whatever
+ * day of the week it falls on. Anything that is not a valid Date reads as a
+ * weekday, the commonest answer.
  *
- * @param {Date} date
+ * @param {unknown} date
  * @returns {'wd' | 'sat' | 'sun'}
  */
 export function dayTypeFor(date) {
+  if (holidayName(date) !== null) return 'sun';
   const day = date instanceof Date ? date.getDay() : NaN;
   if (day === 0) return 'sun';
   if (day === 6) return 'sat';
   return 'wd';
+}
+
+/**
+ * The next first bus after now, today or tomorrow: the first entry in today's
+ * day-type list later than the current minute, and failing that tomorrow's
+ * first entry. Null when neither day has one.
+ *
+ * @param {{firstBuses: {wd?: Array<{serviceNo: string, time: string}>,
+ *   sat?: Array<{serviceNo: string, time: string}>,
+ *   sun?: Array<{serviceNo: string, time: string}>} | null | undefined, now: Date}} input
+ * @returns {{serviceNo: string, time: string, tomorrow: boolean} | null}
+ */
+export function nextStart({ firstBuses, now }) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const firstEntry = (list, tomorrow) => {
+    for (const bus of Array.isArray(list) ? list : []) {
+      const mins = toMinutes(bus?.time);
+      if (mins === null || (!tomorrow && mins <= nowMin)) continue;
+      const time = fmtHHMM(bus.time);
+      if (time !== null) return { serviceNo: bus.serviceNo, time, tomorrow };
+    }
+    return null;
+  };
+
+  const today = firstEntry(firstBuses?.[dayTypeFor(now)], false);
+  if (today !== null) return today;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
+  return firstEntry(firstBuses?.[dayTypeFor(tomorrow)], true);
+}
+
+/**
+ * The card's sentence with no buses running: `No buses at this hour.` followed
+ * by the next first bus when the timetable has one.
+ *
+ * @param {{firstBuses: {wd?: Array<{serviceNo: string, time: string}>,
+ *   sat?: Array<{serviceNo: string, time: string}>,
+ *   sun?: Array<{serviceNo: string, time: string}>} | null | undefined, now: Date}} input
+ * @returns {string}
+ */
+export function noBusesMessage({ firstBuses, now }) {
+  const next = nextStart({ firstBuses, now });
+  if (next === null) return 'No buses at this hour.';
+  const tomorrow = next.tomorrow ? ' tomorrow' : '';
+  return `No buses at this hour. First bus: ${next.serviceNo} at ${next.time}${tomorrow}.`;
+}
+
+/**
+ * The schedule-table line for a public holiday, or `''` on any other date.
+ *
+ * @param {unknown} date
+ * @returns {string}
+ */
+export function holidayLine(date) {
+  const name = holidayName(date);
+  return name === null ? '' : `Public holiday (${name}): buses follow Sunday times.`;
 }
 
 // --- display formatting --------------------------------------------------------
@@ -147,8 +242,8 @@ function toMinutes(hhmm) {
  * 00:30 check against Friday's 0010 last bus says ended, a 00:05 check says
  * running). The previous day's column is derived from `now` itself, so a
  * Monday morning correctly asks about Sunday's schedule. Everything beyond
- * that convention — a first bus before 04:00, holiday schedules — is accepted
- * imprecision. Missing or malformed times answer 'running': with no schedule
+ * that convention — a first bus before 04:00 — is accepted imprecision. Missing
+ * or malformed times answer 'running': with no schedule
  * to cite, the page must not claim a service has ended, and the arrivals
  * fetch speaks for itself.
  *
