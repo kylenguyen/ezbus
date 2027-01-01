@@ -346,7 +346,10 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 
 - [public/app.js](public/app.js) — glue only: elements, `fetch`, `localStorage`,
   event wiring. Every rule it applies is decided in
-  [public/origin.js](public/origin.js), which is pure and unit tested
+  [public/origin.js](public/origin.js), which is pure and unit tested; the
+  arrival row's markup comes from
+  [public/arrival-cells.js](public/arrival-cells.js), shared with the stop and
+  route pages
 - [public/stop.html](public/stop.html) — the stop page shell (`/stop/:code`),
   served by the route in `index.ts` with title/OG placeholders swapped
   server-side; valid generic HTML if ever served unreplaced

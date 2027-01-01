@@ -161,6 +161,13 @@ always the meta line's last item, and still in the card link's accessible name a
 `/stop/:code` the 2025 argument still wins — there the code **is** the headline, and
 `.sp-plate` keeps it at pole size on top of the plate.
 
+Each service row carries a second line, `.service-to`, naming where the next bus
+is headed when the server knows it. A card whose times are old carries a `.times-old`
+line above its rows saying how old they are and that the page is trying again.
+`.service-to` is quiet `--muted` detail; `.times-old` is bold in the normal text
+colour, because it changes how far the minutes can be trusted. Neither uses a
+crowding colour: crowding stays on the lead cell's `.eta-load` label.
+
 `.card-head` and `.skeleton .card-head` must stay in step: the skeleton's bar count
 follows the head's line count — two bars on the board, three on the stop page plate,
 where the code still leads. The bars are filled with `--border` rather than

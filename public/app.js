@@ -23,6 +23,7 @@
 
 import {
   ADDRESS_DOOR_LABEL,
+  asOfFrom,
   boardParams,
   chipState,
   commitDecision,
@@ -34,12 +35,13 @@ import {
   foldRowCopy,
   gateMessageFor,
   gateState,
+  hasScheduled,
   HINT_COPY,
   HINT_DISMISS_LABEL,
   hintDecision,
+  HOLD_MS,
   introVariant,
   isIncoming,
-  minutesUntil,
   moveActive,
   noStopsMessage,
   originCoord,
@@ -48,12 +50,19 @@ import {
   placeFromRow,
   readOriginRecord,
   readRecents,
+  REFRESH_ON_VIEW_MS,
   refusalCopy,
   rememberRecent,
+  SCHEDULED_KEY,
   SEARCH_DEBOUNCE_MS,
   shouldRelocateOnFocus,
   taglineFor,
+  timesNotice,
+  upcomingBuses,
+  walkFor,
 } from './origin.js';
+import { etaCells, serviceTo, timesOld } from './arrival-cells.js';
+import { noBusesMessage } from './stop-logic.js';
 import { VEHICLE, vehicleIcon } from './vehicle-marks.js';
 
 const PINS_KEY = 'bus-board.pins.v1';
@@ -125,6 +134,7 @@ const el = {
   coach: document.getElementById('coach'),
   coachText: document.getElementById('coach-text'),
   coachDismiss: document.getElementById('coach-dismiss'),
+  schedKey: document.getElementById('sched-key'),
   board: document.getElementById('board'),
   status: document.getElementById('status'),
   tagline: document.getElementById('tagline'),
@@ -239,6 +249,10 @@ let introDoorTaken = false;
  */
 let hintDecided = false;
 const visible = new Set();
+/** Whether the timetable legend has been shown; it latches until the board resets. */
+let schedKeyShown = false;
+/** The shared timer for refreshing cards that scrolled into view with old times. */
+let viewRefreshTimer = null;
 
 // --- storage ------------------------------------------------------------
 
@@ -499,64 +513,6 @@ function clearSkeleton() {
 
 // --- rendering ----------------------------------------------------------
 
-const LOAD_LABEL = { SEA: 'Seats', SDA: 'Standing', LSD: 'Crowded' };
-const LOAD_TITLE = {
-  SEA: 'Seats available',
-  SDA: 'Standing room available',
-  LSD: 'Limited standing — crowded',
-};
-
-/**
- * One arrival: minutes, and on the next bus its crowding as well.
- *
- * The crowding label is the lead column's alone. Three of them per service meant
- * nine on a card, all at the same weight, so the one number a commuter is actually
- * deciding on — the next bus — competed with eight others for the same glance; and
- * how full a bus will be in twenty minutes is a guess dressed as data anyway. The
- * width that frees goes to the lead number, which is the thing being read at arm's
- * length. Columns two and three are for "is it worth waiting", which minutes answer
- * on their own.
- *
- * The empty lead cell keeps its reserved label height so a service with no crowding
- * data does not sit a line taller than its neighbours.
- *
- * `now` is handed in rather than read here: the row's vehicle mark asks the same clock
- * question through `isIncoming`, and two reads either side of a minute boundary would put a
- * moving mark next to a number that says four minutes.
- */
-function renderEta(bus, index, now) {
-  const lead = index === 0;
-  const classes = ['eta'];
-  if (lead) classes.push('eta-lead');
-
-  if (!bus || !bus.estimatedArrival) {
-    return `<div class="${classes.join(' ')} eta-empty">
-      <span class="eta-value">–</span>${lead ? '<span class="eta-load"></span>' : ''}
-    </div>`;
-  }
-
-  const mins = minutesUntil(bus.estimatedArrival, now);
-  if (mins <= 1) classes.push('arriving');
-  if (!bus.monitored) classes.push('scheduled');
-
-  const value =
-    mins <= 0
-      ? '<span class="eta-value">Arr</span>'
-      : `<span class="eta-value">${mins}${lead ? '<span class="eta-unit">min</span>' : ''}</span>`;
-
-  const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
-  const load = label
-    ? `<span class="eta-load load-${escape(bus.load.toLowerCase())}" title="${escape(
-        LOAD_TITLE[bus.load],
-      )}">${escape(label)}</span>`
-    : lead
-      ? '<span class="eta-load"></span>'
-      : '';
-
-  const title = bus.monitored ? '' : ' title="Scheduled timing — bus not currently tracked"';
-  return `<div class="${classes.join(' ')}"${title}>${value}${load}</div>`;
-}
-
 /** Vehicle facts that belong to the service line, tucked under its number. */
 function renderTags(bus, now) {
   if (!bus) return '';
@@ -576,32 +532,30 @@ function renderTags(bus, now) {
 }
 
 function renderServices(stop) {
+  const now = Date.now();
   if (stop.services === null) return '<p class="card-msg">Timings unavailable — will retry.</p>';
+  const notice = timesOld(timesNotice({ asOf: stop.asOf, now, heldUntil: stop.heldUntil }));
   if (stop.services.length === 0) {
-    return '<p class="card-msg">No buses at this hour.</p>';
+    const message = noBusesMessage({ firstBuses: stop.firstBuses, now: new Date(now) });
+    return `${notice}<p class="card-msg">${escape(message)}</p>`;
   }
 
-  // One clock read for the whole card, passed to every cell that needs it: the numbers and
-  // the marks answer the same question, and two reads a millisecond apart could answer it
-  // differently at a minute boundary.
-  const now = Date.now();
-
   const rows = stop.services
-    .map(
-      (service) => `
+    .map((service) => {
+      const first = upcomingBuses(service.buses, now)[0];
+      return `
       <li class="service">
         <div class="service-id">
           <a class="service-no" href="/bus/${encodeURIComponent(service.serviceNo)}?stop=${escape(stop.code)}">${escape(service.serviceNo)}</a>
-          ${renderTags(service.buses[0], now)}
+          ${renderTags(first, now)}
         </div>
-        ${renderEta(service.buses[0], 0, now)}
-        ${renderEta(service.buses[1], 1, now)}
-        ${renderEta(service.buses[2], 2, now)}
-      </li>`,
-    )
+        ${etaCells(service.buses, now, walkFor(stop, origin))}
+        ${serviceTo(service.towards)}
+      </li>`;
+    })
     .join('');
 
-  return `<div class="services-head" aria-hidden="true">
+  return `${notice}<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
     <ul class="services">${rows}</ul>`;
@@ -613,8 +567,21 @@ const observer =
         (entries) => {
           for (const entry of entries) {
             const { code } = entry.target.dataset;
-            if (entry.isIntersecting) visible.add(code);
-            else visible.delete(code);
+            if (entry.isIntersecting) {
+              visible.add(code);
+              const stop = board.find((s) => s.code === code);
+              const now = Date.now();
+              if (stop && typeof stop.asOf === 'number' && now - stop.asOf > REFRESH_ON_VIEW_MS) {
+                stop.heldUntil = now + HOLD_MS;
+                paintBodies();
+                if (viewRefreshTimer === null) {
+                  viewRefreshTimer = setTimeout(() => {
+                    viewRefreshTimer = null;
+                    void refreshArrivals();
+                  }, 250);
+                }
+              }
+            } else visible.delete(code);
           }
         },
         // Count a card as visible slightly before it scrolls in, so its timings
@@ -723,6 +690,18 @@ function paintBodies() {
     const body = el.board.querySelector(`.card[data-code="${CSS.escape(stop.code)}"] .card-body`);
     if (body) body.innerHTML = renderServices(stop);
   }
+  if (!schedKeyShown) {
+    const now = Date.now();
+    for (const card of el.board.querySelectorAll('[data-code]')) {
+      const stop = board.find((s) => s.code === card.dataset.code);
+      if (stop && hasScheduled(stop.services, now)) {
+        schedKeyShown = true;
+        el.schedKey.textContent = SCHEDULED_KEY;
+        el.schedKey.hidden = false;
+        break;
+      }
+    }
+  }
 }
 
 function render() {
@@ -757,6 +736,9 @@ function resetBoard() {
   shellSignature = '';
   foldOpen = false;
   foldPrev = null;
+  schedKeyShown = false;
+  el.schedKey.hidden = true;
+  el.schedKey.textContent = '';
 }
 
 // --- data ---------------------------------------------------------------
@@ -827,6 +809,11 @@ async function loadBoard(loc) {
     const data = await res.json();
 
     board = data.stops ?? [];
+    const receivedAt = Date.now();
+    for (const stop of board) {
+      stop.asOf = asOfFrom(stop.ageMs, receivedAt);
+      stop.heldUntil = 0;
+    }
     // Captured with the stops it describes, and only on success: the fold reads it
     // to decide whether the pinned distances on this board are evidence at all.
     located = data.located === true;
@@ -894,14 +881,21 @@ async function refreshArrivals() {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
 
-    const byCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry.services]));
+    const byCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry]));
+    const receivedAt = Date.now();
     for (const stop of board) {
-      if (byCode.has(stop.code)) stop.services = byCode.get(stop.code);
+      const entry = byCode.get(stop.code);
+      if (!entry) continue;
+      stop.services = entry.services;
+      stop.firstBuses = entry.firstBuses;
+      stop.asOf = asOfFrom(entry.ageMs, receivedAt);
     }
-    paintBodies();
     stamp(data.fetchedAt);
   } catch {
     // Leave the last good timings on screen; the next tick tries again.
+  } finally {
+    for (const stop of board) stop.heldUntil = 0;
+    paintBodies();
   }
 }
 
@@ -1766,12 +1760,23 @@ el.board.addEventListener('click', (event) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  let held = false;
+  for (const stop of board) {
+    if (typeof stop.asOf === 'number' && now - stop.asOf > REFRESH_ON_VIEW_MS) {
+      stop.heldUntil = now + HOLD_MS;
+      held = true;
+    }
+  }
+  if (held) paintBodies();
   // Coming back after a while: re-check where we are before re-checking times.
   // This used to test `lastLoc` alone, which asked a place-mode user — who
   // usually holds no fix at all — for their location on every single focus.
-  if (shouldRelocateOnFocus(origin, lastLoc, Date.now())) void locate();
+  if (shouldRelocateOnFocus(origin, lastLoc, now)) void locate();
   else void refreshArrivals();
 });
+
+window.addEventListener('online', () => void refreshArrivals());
 
 setInterval(() => void refreshArrivals(), REFRESH_MS);
 setInterval(paintBodies, TICK_MS);

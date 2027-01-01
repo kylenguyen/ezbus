@@ -28,6 +28,8 @@
          first paint. Every relative import of app.js belongs here
          (src/modulepreload.test.ts holds the list to it). -->
     <link rel="modulepreload" href="/origin.js" />
+    <link rel="modulepreload" href="/arrival-cells.js" />
+    <link rel="modulepreload" href="/stop-logic.js" />
     <link rel="modulepreload" href="/vehicle-marks.js" />
     <link rel="stylesheet" href="/styles.css" />
     <!-- The stylesheet is what discovers this, and it is discovered late: a webfont is
@@ -191,6 +193,7 @@
         <span id="coach-text"></span>
         <button id="coach-dismiss" type="button" class="coach-x">Got it</button>
       </p>
+      <p class="sched-key" id="sched-key" hidden></p>
 
       <!-- Described by the tagline, which is where "demo timings, not live" is
            said. The tagline itself is deliberately not a live region: it changes on

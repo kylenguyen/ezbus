@@ -971,6 +971,10 @@ input[type='search']::-webkit-search-cancel-button {
   filter: brightness(0.92);
 }
 
+#sched-key {
+  margin: 0 0 0.5rem;
+}
+
 /* --- board --- */
 
 .board {
