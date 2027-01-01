@@ -2392,3 +2392,124 @@ describe('outOfReachMessage', () => {
     );
   });
 });
+
+describe('serviceFold', () => {
+  const services = Array.from({ length: 24 }, (_, index) => ({
+    serviceNo: String(100 + index),
+  }));
+
+  it('shows six of a long stop and lists the rest', () => {
+    assert.equal(origin.SERVICES_SHOWN, 6);
+    assert.equal(origin.SERVICES_MAX, 8);
+
+    const closed = origin.serviceFold(services, false);
+    assert.deepEqual(closed.shown, services.slice(0, 6));
+    assert.equal(closed.shown.length, 6);
+    assert.deepEqual(
+      closed.hidden,
+      services.slice(6).map((service) => service.serviceNo),
+    );
+    assert.equal(closed.hidden.length, 18);
+    assert.equal(closed.label, 'Show all 24 buses');
+
+    const open = origin.serviceFold(services, true);
+    assert.deepEqual(open.shown, services);
+    assert.equal(open.shown.length, 24);
+    assert.deepEqual(open.hidden, []);
+    assert.equal(open.label, 'Show fewer buses');
+  });
+
+  it('leaves eight services alone', () => {
+    const eight = services.slice(0, 8);
+
+    for (const open of [false, true]) {
+      const result = origin.serviceFold(eight, open);
+      assert.deepEqual(result.shown, eight);
+      assert.deepEqual(result.hidden, []);
+      assert.equal(result.label, '');
+    }
+  });
+});
+
+describe('returnTarget', () => {
+  const at = 1_700_000_000_000;
+  const rawRecord = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+      at,
+      ...overrides,
+    });
+  const base = {
+    now: at + 60_000,
+    navigationType: 'back_forward',
+    referrer: '',
+    siteOrigin: 'https://ezbus.sg',
+  };
+
+  it('returns to the card after going back', () => {
+    assert.equal(origin.RETURN_KEY, 'bus-board.return.v1');
+    assert.deepEqual(origin.returnTarget({ ...base, raw: rawRecord() }), {
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+    });
+
+    const fromStop = origin.returnTarget({
+      raw: rawRecord({ open: ['52021', 'bad', '4317', '43179', 61] }),
+      now: at + 60_000,
+      navigationType: 'navigate',
+      referrer: 'https://ezbus.sg/stop/52021',
+      siteOrigin: 'https://ezbus.sg',
+    });
+    assert.deepEqual(fromStop, {
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+    });
+  });
+
+  it('forgets an old, broken or unrelated place', () => {
+    assert.equal(
+      origin.returnTarget({ ...base, now: at + 31 * 60_000, raw: rawRecord() }),
+      null,
+      'a record older than 30 minutes must be dropped',
+    );
+    assert.equal(
+      origin.returnTarget({ ...base, raw: '{not json' }),
+      null,
+      'a malformed record must be dropped',
+    );
+    assert.equal(
+      origin.returnTarget({ ...base, raw: rawRecord({ code: '4317' }) }),
+      null,
+      'a 4-digit code is not a stop this app wrote',
+    );
+    assert.equal(
+      origin.returnTarget({
+        raw: rawRecord(),
+        now: at + 60_000,
+        navigationType: 'navigate',
+        referrer: '',
+        siteOrigin: 'https://ezbus.sg',
+      }),
+      null,
+      'a fresh visit with no referrer is not a return',
+    );
+    assert.equal(
+      origin.returnTarget({
+        raw: rawRecord(),
+        now: at + 60_000,
+        navigationType: 'navigate',
+        referrer: 'https://elsewhere.example/stop/52021',
+        siteOrigin: 'https://ezbus.sg',
+      }),
+      null,
+      'a page on another site is not a return',
+    );
+  });
+});

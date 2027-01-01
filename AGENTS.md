@@ -115,8 +115,9 @@ convenience for capability, the default answer is no. Concretely:
     shown, `{"shown": n}`, capped at three (`HINT_MAX_SHOWINGS` in
     [public/origin.js](public/origin.js)). It exists because the board's two doors
     are deliberately quiet: the stop name carries a chevron, and the bus number
-    carries nothing at all, so that one sentence is the **only** thing that ever
-    teaches the number is tappable. Retiring itself is the point — chrome that
+    carries no mark of its own — the whole row is its target — so that one
+    sentence is the **only** thing that ever teaches the number is tappable.
+    Retiring itself is the point — chrome that
     outlives its lesson is just a smaller board — and "Got it" writes the retired
     record straight away, whichever showing it lands on, so the count is the
     backstop for a rider who never presses anything rather than a second thing a
@@ -135,6 +136,7 @@ convenience for capability, the default answer is no. Concretely:
     drops itself on the next visit, after its notice has been shown once.
     Orthogonal to the board's keys: it names stops per service, not a door,
     and changing the board's origin leaves it alone.
+  - `bus-board.return.v1` — `sessionStorage`, one card's place, 30 minutes, used once.
 - No new user-facing configuration. If a setting would need explaining, pick a
   sensible default instead. The first-visit entry choice is not an exception to
   this: a setting is something the user maintains and can be wrong about later,

@@ -55,8 +55,11 @@ import {
   REFRESH_ON_VIEW_MS,
   refusalCopy,
   rememberRecent,
+  RETURN_KEY,
+  returnTarget,
   SCHEDULED_KEY,
   SEARCH_DEBOUNCE_MS,
+  serviceFold,
   shouldRelocateOnFocus,
   taglineFor,
   timesNotice,
@@ -225,6 +228,14 @@ let foldPrev = null;
  * right answer anyway, and a setting would be a setting (AGENTS.md).
  */
 let foldOpen = false;
+/** Stop codes whose long service list the rider has unfolded. In memory only. */
+const openServices = new Set();
+/**
+ * The card the rider left before following a link, waiting for the first paint
+ * that contains it. `null` once restored or dropped by a touch, scroll or key.
+ * @type {{code: string, top: number} | null}
+ */
+let returnPending = null;
 /**
  * The intro has been put on screen this session. Nothing is persisted about it —
  * the dialog's job is done the moment a door is chosen, and a door being chosen
@@ -339,6 +350,22 @@ function write(key, value) {
   } catch {
     // Private browsing with storage blocked: this session still works, it just
     // will not be remembered next time.
+  }
+}
+
+function readSession(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function removeSession(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: there is nothing to forget.
   }
 }
 
@@ -509,9 +536,16 @@ function showSkeleton() {
  * Takes placeholders off screen, and only placeholders — the test is for a skeleton
  * in the DOM rather than for an empty `board` array, because a real board and a
  * blanked-but-remembered one both leave that array full.
+ *
+ * Deliberately not `resetBoard()`: a wait's hatch can clear the skeleton before the
+ * first board paints, and the fold state restored from a return target belongs to
+ * that board, not to the placeholder it is replacing. Origin changes still reset
+ * through `resetBoard()`.
  */
 function clearSkeleton() {
-  if (el.board.querySelector('.skeleton')) resetBoard();
+  if (!el.board.querySelector('.skeleton')) return;
+  el.board.innerHTML = '';
+  shellSignature = '';
 }
 
 // --- rendering ----------------------------------------------------------
@@ -543,7 +577,9 @@ function renderServices(stop) {
     return `${notice}<p class="card-msg">${escape(message)}</p>`;
   }
 
-  const rows = stop.services
+  const expanded = openServices.has(stop.code);
+  const fold = serviceFold(stop.services, expanded);
+  const rows = fold.shown
     .map((service) => {
       const first = upcomingBuses(service.buses, now)[0];
       return `
@@ -557,11 +593,19 @@ function renderServices(stop) {
       </li>`;
     })
     .join('');
+  const more = fold.label
+    ? `
+    <button class="more" type="button" data-more="${escape(stop.code)}" aria-expanded="${expanded}">${escape(fold.label)}${
+      fold.hidden.length > 0
+        ? `<span class="more-list">${escape(fold.hidden.join(' '))}</span>`
+        : ''
+    }</button>`
+    : '';
 
   return `${notice}<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
-    <ul class="services">${rows}</ul>`;
+    <ul class="services">${rows}</ul>${more}`;
 }
 
 const observer =
@@ -701,12 +745,24 @@ function paintBodies() {
     const now = Date.now();
     for (const card of el.board.querySelectorAll('[data-code]')) {
       const stop = board.find((s) => s.code === card.dataset.code);
-      if (stop && hasScheduled(stop.services, now)) {
+      const shown = stop ? serviceFold(stop.services, openServices.has(stop.code)).shown : [];
+      if (hasScheduled(shown, now)) {
         schedKeyShown = true;
         el.schedKey.textContent = SCHEDULED_KEY;
         el.schedKey.hidden = false;
         break;
       }
+    }
+  }
+
+  if (returnPending) {
+    const card = el.board.querySelector(
+      `.card[data-code="${CSS.escape(returnPending.code)}"]`,
+    );
+    if (card) {
+      const delta = card.getBoundingClientRect().top - returnPending.top;
+      cancelReturn();
+      window.scrollBy(0, delta);
     }
   }
 }
@@ -743,9 +799,34 @@ function resetBoard() {
   shellSignature = '';
   foldOpen = false;
   foldPrev = null;
+  openServices.clear();
   schedKeyShown = false;
   el.schedKey.hidden = true;
   el.schedKey.textContent = '';
+}
+
+/**
+ * Drops a pending return to a card, and the listeners that watch for the rider
+ * getting there first. The scroll restore calls this before scrolling so its
+ * own scroll does not cancel the target it is applying.
+ */
+function cancelReturn() {
+  returnPending = null;
+  window.removeEventListener('touchstart', cancelReturn);
+  window.removeEventListener('scroll', cancelReturn);
+  window.removeEventListener('keydown', cancelReturn);
+}
+
+/**
+ * Arms a return to `target`: the first paint that draws its card scrolls back
+ * by the same difference. A touch, scroll or key press before then is the
+ * rider navigating for themselves, so the target is dropped instead.
+ */
+function armReturn(target) {
+  returnPending = { code: target.code, top: target.top };
+  window.addEventListener('touchstart', cancelReturn, { passive: true, once: true });
+  window.addEventListener('scroll', cancelReturn, { passive: true, once: true });
+  window.addEventListener('keydown', cancelReturn, { once: true });
 }
 
 // --- data ---------------------------------------------------------------
@@ -1814,6 +1895,29 @@ el.board.addEventListener('click', (event) => {
     togglePin(button.dataset.pin);
     return;
   }
+  // A card link leaving for its stop or bus page records where the rider was, so
+  // coming back can restore the same card at the same spot after the board has
+  // had to be rebuilt. Writing it here, before the browser navigates, is the
+  // only moment the card's position is still on screen.
+  const link = event.target.closest('.card[data-code] a[href]');
+  if (link) {
+    const card = link.closest('.card[data-code]');
+    try {
+      sessionStorage.setItem(
+        RETURN_KEY,
+        JSON.stringify({
+          code: card.dataset.code,
+          top: card.getBoundingClientRect().top,
+          open: [...openServices],
+          pinsOpen: foldOpen,
+          at: Date.now(),
+        }),
+      );
+    } catch {
+      // Storage blocked: the link still works, it just cannot come back to place.
+    }
+    return;
+  }
   // The fold is a rendering choice about stops already in hand, so showing them
   // costs a repaint and **no request** — the arrivals for a pinned stop came down
   // with the board. `render()` rather than `renderShells()` so the bodies of the
@@ -1828,7 +1932,25 @@ el.board.addEventListener('click', (event) => {
     // it. A tap does not light the ring: `:focus-visible` follows the last input,
     // not the focus call.
     el.board.querySelector('[data-fold]')?.focus();
+    return;
   }
+  // Unfolding a long service list is the same kind of repaint — the arrivals are
+  // already in hand — and focus goes back to the redrawn button for the same
+  // reason as the pin fold.
+  const more = event.target.closest('[data-more]');
+  if (more) {
+    const code = more.dataset.more;
+    if (openServices.has(code)) openServices.delete(code);
+    else openServices.add(code);
+    render();
+    el.board.querySelector(`[data-more="${CSS.escape(code)}"]`)?.focus();
+  }
+});
+
+// A page restored from the browser's back-forward cache already has its place;
+// the saved target is only for a rebuild and must not be left behind for later.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) removeSession(RETURN_KEY);
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -1859,6 +1981,20 @@ setInterval(paintBodies, TICK_MS);
  * it, synchronously and with no request of its own.
  */
 function boot() {
+  const target = returnTarget({
+    raw: readSession(RETURN_KEY),
+    now: Date.now(),
+    navigationType: performance.getEntriesByType('navigation')[0]?.type,
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+  });
+  removeSession(RETURN_KEY);
+  if (target) {
+    for (const code of target.open) openServices.add(code);
+    foldOpen = target.pinsOpen;
+    armReturn(target);
+  }
+
   const decision = decideBoot({
     originRaw: readRaw(ORIGIN_KEY),
     locRaw: readRaw(LOC_KEY),

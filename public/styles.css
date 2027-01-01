@@ -1261,6 +1261,7 @@ input[type='search']::-webkit-search-cancel-button {
   top: -0.15rem;
   right: 0.45rem;
   margin: 0;
+  z-index: 2;
 }
 
 /* Clears the button's full 2.75rem target, not just the 1.2rem glyph it draws — name
@@ -1650,6 +1651,31 @@ input[type='search']::-webkit-search-cancel-button {
   text-overflow: ellipsis;
 }
 
+/* The button that unfolds the rest of a long stop's services, last in the card
+   body. Full width and a thumb target like every other control; the accent is
+   the sheet's existing interaction colour and the hidden numbers sit on their
+   own muted line below the label. */
+.more {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.more-list {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .times-old {
   margin: 0;
   padding: 0.5rem 0.8rem;
@@ -1878,6 +1904,25 @@ input[type='search']::-webkit-search-cancel-button {
 a.service-no {
   color: inherit;
   text-decoration: none;
+}
+
+/* Each service row is one tap target: the number's overlay covers the whole
+   row, and the stop name's covers the card head. `z-index: 1` keeps the overlay
+   above `.eta.scheduled`'s opacity stacking context; the pin is lifted over
+   the head's overlay so it remains its own target. The focus ring stays on the
+   number itself rather than the row. */
+.service,
+.sp-sched-row {
+  position: relative;
+}
+
+.service > .service-id > a.service-no::after,
+.sp-sched-row > .service-id > a.service-no::after,
+#board a.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 /* The board card's code and name are a link too (they open the stop page), and

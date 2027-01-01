@@ -168,6 +168,19 @@ line above its rows saying how old they are and that the page is trying again.
 colour, because it changes how far the minutes can be trusted. Neither uses a
 crowding colour: crowding stays on the lead cell's `.eta-load` label.
 
+**A service row is one target.** The bus number is the link, and its `::after`
+overlay covers the whole row (`inset: 0; z-index: 1`), so a tap anywhere on the
+row opens that bus; the stop page's schedule rows use the same overlay. The
+focus ring stays on the number itself, not the row. The board card's name link
+covers its head the same way, with the pin lifted to `z-index: 2` so it remains
+its own target.
+
+**A long stop folds.** A card with more than eight services draws six rows and
+a full-width `.more` button last in the body: `--accent`, 0.8rem, 600, no
+background, a `--border` top rule. Closed it reads `Show all N buses` with the
+hidden numbers on a `--muted` line underneath; open it reads `Show fewer buses`
+and shows all of them. Eight services or fewer draw no button at all.
+
 `.card-head` and `.skeleton .card-head` must stay in step: the skeleton's bar count
 follows the head's line count — two bars on the board, three on the stop page plate,
 where the code still leads. The bars are filled with `--border` rather than

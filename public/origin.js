@@ -1573,3 +1573,92 @@ export function foldRowCopy(count, nearestM, open) {
     action: open ? 'Hide' : 'Show',
   };
 }
+
+// --- card folding ---------------------------------------------------------
+
+/** A card at or under this many services draws no fold button at all. */
+export const SERVICES_MAX = 8;
+
+/** How many service rows a longer card shows before it is unfolded. */
+export const SERVICES_SHOWN = 6;
+
+/**
+ * Which service rows a card draws, and the button's label.
+ *
+ * Up to `SERVICES_MAX` services are always all shown and draw no button; longer
+ * cards show `SERVICES_SHOWN` rows closed, with the rest numbered on the button,
+ * and all of them open. `label` is `''` when nothing is folded and no button is
+ * drawn, so the caller tests one empty string rather than a second count.
+ *
+ * @param {object[]} services
+ * @param {boolean} open whether the rider has unfolded this card
+ * @returns {{shown: object[], hidden: string[], label: string}}
+ */
+export function serviceFold(services, open) {
+  const list = Array.isArray(services) ? services : [];
+  if (list.length <= SERVICES_MAX) return { shown: list, hidden: [], label: '' };
+  if (open) return { shown: list, hidden: [], label: 'Show fewer buses' };
+
+  return {
+    shown: list.slice(0, SERVICES_SHOWN),
+    hidden: list.slice(SERVICES_SHOWN).map((service) => service?.serviceNo),
+    label: `Show all ${list.length} buses`,
+  };
+}
+
+// --- return position ------------------------------------------------------
+
+/** Where a card was left before a link took the rider away, in `sessionStorage`. */
+export const RETURN_KEY = 'bus-board.return.v1';
+
+/**
+ * The board card to return to after a stop or bus page, or null.
+ *
+ * The record is only trusted when it parses, names a 5-digit stop, carries a
+ * finite viewport top, is no more than 30 minutes old, and was reached either
+ * by a back/forward navigation or from a page on this site. `open` keeps only
+ * 5-digit codes so a hand-edited record cannot seed the fold with junk.
+ *
+ * @param {{raw: string | null, now: number, navigationType: string | undefined,
+ *   referrer: string, siteOrigin: string}} input
+ * @returns {{code: string, top: number, open: string[], pinsOpen: boolean} | null}
+ */
+export function returnTarget({ raw, now, navigationType, referrer, siteOrigin }) {
+  try {
+    const record = JSON.parse(raw ?? 'null');
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+    if (typeof record.code !== 'string' || !/^\d{5}$/.test(record.code)) return null;
+    if (!Number.isFinite(record.top)) return null;
+    if (!Number.isFinite(record.at)) return null;
+    const age = now - record.at;
+    if (!(age >= 0 && age <= 1_800_000)) return null;
+    if (navigationType !== 'back_forward' && !sameSitePage(referrer, siteOrigin)) return null;
+
+    return {
+      code: record.code,
+      top: record.top,
+      open: Array.isArray(record.open)
+        ? record.open.filter((code) => typeof code === 'string' && /^\d{5}$/.test(code))
+        : [],
+      pinsOpen: record.pinsOpen === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `referrer` is an absolute URL on this site. A malformed referrer is
+ * simply not on it, never an error.
+ *
+ * @param {string} referrer
+ * @param {string} siteOrigin
+ * @returns {boolean}
+ */
+function sameSitePage(referrer, siteOrigin) {
+  try {
+    return new URL(referrer).origin === new URL(siteOrigin).origin;
+  } catch {
+    return false;
+  }
+}
