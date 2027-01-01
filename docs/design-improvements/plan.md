@@ -748,7 +748,7 @@ Branch-wide checks, besides Install, Build, Typecheck, Lint and the whole suite 
 
 ### J1: A regular rider finds the right 157, and is told when times are old
 - proves: every bus says where it is headed, whole rows open a bus, going back keeps the place, long stops fold, and old times are marked on every page.
-- start: follow Start and Browser in `docs/design-improvements/e2e.md`. Use `open({ perm: true })` at 375 × 667 and open `http://localhost:8090/`. Pin stops by setting `localStorage['bus-board.pins.v1']` to `[{"code":"52021","description":"Blk 84","roadName":"Lor 2 Toa Payoh"},{"code":"52008","description":"Toa Payoh Int","roadName":"Lor 6 Toa Payoh"}]` and `localStorage['bus-board.origin.v1']` to `{"mode":"gps"}`, and reload.
+- start: follow Start and Browser in `docs/design-improvements/e2e.md`. Use `open({ perm: true })` at 375 × 667 and open `http://localhost:8090/`. Pin stops by setting `localStorage['bus-board.pins.v1']` to `[{"code":"52021","description":"Blk 84","roadName":"Lor 2 Toa Payoh"},{"code":"52008","description":"Toa Payoh Int","roadName":"Lor 6 Toa Payoh"}]` and `localStorage['bus-board.origin.v1']` to `{"mode":"gps"}`, and reload, then tap `Use my current location` above the pins, because a browser with pins and no saved location shows only the pins until asked.
 - do:
   1. Read bus 157 at Blk 84 (52021) and at Opp Blk 84 (52029).
   2. Look at the Toa Payoh Int card and find where the first unpinned stop starts. Tap `Show all 24 buses`.
