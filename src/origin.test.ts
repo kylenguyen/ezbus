@@ -2190,3 +2190,102 @@ describe('foldRowCopy', () => {
     assert.equal(origin.foldRowCopy(2, 950).action, 'Show');
   });
 });
+
+describe('upcomingBuses', () => {
+  it('drops a bus more than two minutes past its time', () => {
+    const now = 1_000_000;
+    const bus = (offsetS: number, id: string) => ({
+      id,
+      estimatedArrival: new Date(now + offsetS * 1000).toISOString(),
+    });
+    const kept = origin.upcomingBuses(
+      [bus(-121, 'gone'), bus(-120, 'edge'), bus(60, 'soon')],
+      now,
+    );
+    assert.deepEqual(
+      kept.map((b: { id: string }) => b.id),
+      ['edge', 'soon'],
+    );
+    assert.deepEqual(origin.upcomingBuses([{ estimatedArrival: 'not a date' }], now), []);
+    assert.deepEqual(origin.upcomingBuses(null, now), []);
+  });
+});
+
+describe('timesNotice', () => {
+  it('says nothing while times are fresh', () => {
+    assert.equal(origin.timesNotice({ asOf: 100_000, now: 100_000 }), '');
+    assert.equal(origin.timesNotice({ asOf: 100_000, now: 150_000 }), '');
+    assert.equal(origin.timesNotice({ asOf: null, now: 100_000 }), '');
+  });
+
+  it('says how old the times are', () => {
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 150_001 }),
+      'Times are 1 min old. Trying again.',
+    );
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000 }),
+      'Times are 10 min old. Trying again.',
+    );
+  });
+
+  it('waits while a refresh is on its way', () => {
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000, heldUntil: 700_001 }),
+      '',
+    );
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000, heldUntil: 700_000 }),
+      'Times are 10 min old. Trying again.',
+    );
+  });
+});
+
+describe('asOfFrom', () => {
+  it('dates times from their age', () => {
+    assert.equal(origin.asOfFrom(5000, 100_000), 95_000);
+    assert.equal(origin.asOfFrom(null, 100_000), null);
+    assert.equal(origin.asOfFrom('5000', 100_000), null);
+    assert.equal(origin.asOfFrom(undefined, 100_000), null);
+  });
+});
+
+describe('hasScheduled', () => {
+  const now = 1_000_000;
+  const bus = (offsetS: number, monitored: boolean) => ({
+    estimatedArrival: new Date(now + offsetS * 1000).toISOString(),
+    monitored,
+  });
+
+  it('finds an untracked bus among those shown', () => {
+    assert.equal(origin.hasScheduled([{ buses: [bus(60, true), bus(120, false)] }], now), true);
+    assert.equal(
+      origin.hasScheduled(
+        [{ buses: [bus(-180, false), bus(60, true), bus(120, true), bus(180, true)] }],
+        now,
+      ),
+      false,
+    );
+    assert.equal(
+      origin.hasScheduled(
+        [{ buses: [bus(60, true), bus(120, true), bus(180, true), bus(240, false)] }],
+        now,
+      ),
+      false,
+    );
+    assert.equal(origin.hasScheduled(null, now), false);
+  });
+});
+
+describe('walking time', () => {
+  it('gives no walking time beyond five kilometres', () => {
+    assert.equal(origin.formatDistance(5000), '5.0 km · 63 min walk');
+    assert.equal(origin.formatDistance(5001), '5.0 km');
+  });
+
+  it('judges no walk at the stop you are standing at', () => {
+    assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'gps' }), 0);
+    assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'place' }), 1);
+    assert.equal(origin.walkFor({ distanceM: 20 }, null), 0);
+  });
+});

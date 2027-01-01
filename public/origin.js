@@ -44,17 +44,16 @@ export function formatMetres(metres) {
 }
 
 /**
- * Distance plus a walking time, as the cards have always shown it.
+ * Distance plus a walking time, as the cards have always shown it. Beyond the
+ * walkable range the distance is printed alone, with no walking time.
  *
  * @param {unknown} metres
  * @returns {string}
  */
 export function formatDistance(metres) {
   if (typeof metres !== 'number') return '';
-  // ~80 m/min, rough by design. The floor keeps a very short walk off "0 min
-  // walk"; the stop you are actually standing at never reaches here, because
-  // `distanceLabel` answers "Here" below AT_STOP_M first.
-  const walk = Math.max(1, Math.round(metres / 80));
+  const walk = walkMinutes(metres);
+  if (walk === 0) return formatMetres(metres);
   return `${formatMetres(metres)} · ${walk} min walk`;
 }
 
@@ -1163,6 +1162,113 @@ function panel(base, state, rows, heading, note, busy) {
 
 /** How close the next bus has to be before its mark is drawn on its way here. */
 const INCOMING_MINS = 3;
+
+// --- arrival times ---
+
+/** A bus this long past its time is no longer shown. */
+export const OVERDUE_MS = 120_000;
+
+/** Times older than this get the notice. */
+export const OLD_TIMES_MS = 50_000;
+
+/** How long the notice waits for a refresh the page has just asked for. */
+export const HOLD_MS = 4_000;
+
+/** A card whose times are older than this is refreshed when it scrolls into view. */
+export const REFRESH_ON_VIEW_MS = 30_000;
+
+/** The legend for the `*` that marks a bus with no live tracking. */
+export const SCHEDULED_KEY = '* From the timetable, not tracked live';
+
+/**
+ * Buses with a readable time no more than OVERDUE_MS past, in the order given.
+ * Anything that is not a list of buses, and every bus whose time cannot be
+ * read, is left out rather than drawn as a time the page cannot stand behind.
+ *
+ * @param {unknown} buses
+ * @param {number} now epoch milliseconds
+ * @returns {object[]}
+ */
+export function upcomingBuses(buses, now) {
+  if (!Array.isArray(buses)) return [];
+  return buses.filter((bus) => {
+    if (!bus || !bus.estimatedArrival) return false;
+    const at = new Date(bus.estimatedArrival).getTime();
+    return Number.isFinite(at) && at >= now - OVERDUE_MS;
+  });
+}
+
+/**
+ * When the times were received, from how old the server said they were.
+ *
+ * @param {unknown} ageMs
+ * @param {number} receivedAt epoch milliseconds
+ * @returns {number | null}
+ */
+export function asOfFrom(ageMs, receivedAt) {
+  if (!Number.isFinite(ageMs)) return null;
+  return receivedAt - ageMs;
+}
+
+/**
+ * The old-times notice, or '' while the times are fresh, absent, or a refresh
+ * the page has just asked for is still on its way.
+ *
+ * @param {{asOf: number | null, now: number, heldUntil?: number}} input
+ * @returns {string}
+ */
+export function timesNotice({ asOf, now, heldUntil }) {
+  if (asOf == null) return '';
+  if (heldUntil != null && now < heldUntil) return '';
+  if (now - asOf <= OLD_TIMES_MS) return '';
+  const n = Math.max(1, Math.round((now - asOf) / 60_000));
+  return `Times are ${n} min old. Trying again.`;
+}
+
+/**
+ * Whether any service has an untracked bus among the first three it would draw.
+ *
+ * @param {Array<{buses: object[]}> | null} services
+ * @param {number} now epoch milliseconds
+ * @returns {boolean}
+ */
+export function hasScheduled(services, now) {
+  if (!Array.isArray(services)) return false;
+  return services.some((service) =>
+    upcomingBuses(service?.buses, now)
+      .slice(0, 3)
+      .some((bus) => !bus.monitored),
+  );
+}
+
+/**
+ * Minutes on foot as the cards print them: ~80 m/min, floored at one minute.
+ * 0 for a non-number and beyond 5 km, where no walk is worth judging a bus
+ * against.
+ *
+ * @param {unknown} metres
+ * @returns {number}
+ */
+export function walkMinutes(metres) {
+  if (typeof metres !== 'number' || metres > 5000) return 0;
+  return Math.max(1, Math.round(metres / 80));
+}
+
+/**
+ * The walk to judge a bus against, or 0 for "do not judge": the `Here` card
+ * standing at the stop, and any card without an origin, have no walk to lose.
+ *
+ * @param {{distanceM?: unknown} | null | undefined} stop
+ * @param {object | null} origin
+ * @returns {number}
+ */
+export function walkFor(stop, origin) {
+  if (!origin) return 0;
+  if (origin.mode === 'gps' && typeof stop?.distanceM === 'number' && stop.distanceM < AT_STOP_M) {
+    return 0;
+  }
+  return walkMinutes(stop?.distanceM);
+}
 
 /**
  * Minutes until an ISO arrival, floored. The board rounds down throughout, so a bus 1:59 out

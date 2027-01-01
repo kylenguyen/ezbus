@@ -357,6 +357,11 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   It holds the public holiday list for Singapore, which must be extended every
   year once the Ministry of Manpower announces the next year's dates; a year
   with no entries falls back to the day of the week
+- [public/arrival-cells.js](public/arrival-cells.js) — the one copy of the arrival
+  row's markup, shared by the board, stop and route pages: pure functions that
+  return HTML strings, with no DOM, `fetch`, storage or clock, and every value
+  escaped through its own `escapeHtml`; unit tested from
+  `src/arrival-cells.test.ts` via the same computed specifier as `origin.js`
 - [public/route.html](public/route.html) + [src/route-page.ts](src/route-page.ts)
   — the route page (`/bus/:service`). The server injects the head tags, the
   header (whose `<h1>` is the route) and `#rt-static`: the "at a glance" facts,
