@@ -129,10 +129,13 @@ convenience for capability, the default answer is no. Concretely:
     service, `{"61": "43179", …}`, most recently used last and capped at 30
     services (`ANCHOR_LRU_MAX` in [public/route-logic.js](public/route-logic.js)).
     Written only when a stop is actually anchored — a tapped board card's
-    `?stop=`, a picker choice, a nearest-stop inference, the guard's "use it
-    anyway" — and **never** for the direction toggle's translated return stop,
-    which is displayed and not persisted, so toggling back restores the stop
-    the user actually chose. A remembered code the route no longer serves
+    `?stop=`, a picker choice, the anchor ladder, which keeps the direction on
+    screen when its nearest stop is within 400 m of the nearest on either side
+    and not past the 2 km guard and otherwise switches with a notice, and the
+    guard's "use it anyway" with the suggested stop's direction — and **never**
+    for the direction toggle's translated stop across the road, which is
+    displayed and not persisted, so toggling back restores the stop the user
+    actually chose. A remembered code the route no longer serves
     drops itself on the next visit, after its notice has been shown once.
     Orthogonal to the board's keys: it names stops per service, not a door,
     and changing the board's origin leaves it alone.

@@ -2273,6 +2273,26 @@ a.card-link {
   font-weight: 600;
 }
 
+/* A road heading on the rail above the stops on it: a label, not a stop. */
+.spine li.road {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.spine li.road::after {
+  display: none;
+}
+
+/* Above the first stop there is no line to ride in on, heading or not. */
+.spine li.road:first-child::before {
+  display: none;
+}
+
+.spine li.road:first-child + li::before {
+  top: 50%;
+}
+
 /* "Departs terminus" — the honest stand-in for upstream rows that do not exist. */
 .spine li.depart {
   color: var(--muted);

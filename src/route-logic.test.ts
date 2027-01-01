@@ -112,6 +112,7 @@ describe('route-logic.js module contract', () => {
   // The Shared Contract's numbers, pinned so a drive-by "tune" shows up red.
   it('exports the contract constants unchanged', () => {
     assert.equal(route.GUARD_DISTANCE_M, 2000);
+    assert.equal(route.SAME_PLACE_M, 400);
     assert.equal(route.UPSTREAM_WINDOW, 4);
     assert.equal(route.DOWNSTREAM_SHOWN, 2);
     assert.equal(route.FOLD_MIN, 3);
@@ -373,6 +374,130 @@ describe('resolveAnchor — the ladder', () => {
       locRaw: '{"lat":0,"lon":0,"at":1}',
     });
     assert.equal(result.state, 'picker');
+  });
+});
+
+describe('resolveAnchor — preferred direction', () => {
+  const side = (dir: number, code: string, description: string, metres: number): any =>
+    direction(dir, [
+      stopAt(code, LAT0 + metres / M_PER_DEG, LON0, description, 'Test Rd'),
+    ]);
+  const sides = (preferredM: number, otherM: number): any[] => [
+    side(1, '11111', 'A', preferredM),
+    side(2, '22222', 'B', otherM),
+  ];
+  const origin = placeAt(LAT0, LON0);
+
+  it('keeps the direction on screen when its stop is about as near', () => {
+    const result = resolve({
+      originRaw: origin,
+      directions: sides(161, 158),
+      preferDirection: 1,
+    });
+    assert.equal(result.state, 'anchored');
+    assert.equal(result.code, '11111');
+    assert.equal(result.direction, 1);
+    assert.deepEqual(result.notices, []);
+  });
+
+  it('switches and says so when the other side is much nearer', () => {
+    const result = resolve({
+      originRaw: origin,
+      directions: sides(1900, 50),
+      preferDirection: 1,
+    });
+    assert.equal(result.state, 'anchored');
+    assert.equal(result.code, '22222');
+    assert.equal(result.direction, 2);
+    assert.equal(result.notices.length, 1);
+    assert.equal(result.notices[0].reason, 'switched-direction');
+    assert.equal(result.notices[0].code, '22222');
+    assert.equal(
+      result.notices[0].message,
+      'Showing buses to B. The nearest stop towards A is 1.9 km away.',
+    );
+  });
+
+  it('changes nothing without a preferred direction', () => {
+    const result = resolve({
+      originRaw: origin,
+      directions: sides(1900, 50),
+    });
+    assert.equal(result.state, 'anchored');
+    assert.equal(result.code, '22222');
+    assert.equal(result.direction, 2);
+    assert.deepEqual(result.notices, []);
+  });
+
+  it('offers the guard from the preferred direction too', () => {
+    const result = resolve({
+      originRaw: origin,
+      directions: sides(2600, 2400),
+      preferDirection: 1,
+    });
+    assert.equal(result.state, 'guard');
+    assert.equal(result.suggestion.code, '11111');
+    assert.equal(result.suggestion.direction, 1);
+    assert.equal(result.suggestion.distanceM, 2600);
+    assert.deepEqual(result.notices, []);
+  });
+
+  it('does not trade a near stop for one past the guard', () => {
+    const result = resolve({
+      originRaw: origin,
+      directions: sides(2100, 1900),
+      preferDirection: 1,
+    });
+    assert.equal(result.state, 'anchored');
+    assert.equal(result.code, '22222');
+    assert.equal(result.direction, 2);
+    assert.equal(result.notices.length, 1);
+    assert.equal(result.notices[0].reason, 'switched-direction');
+    assert.equal(
+      result.notices[0].message,
+      'Showing buses to B. The nearest stop towards A is 2.1 km away.',
+    );
+  });
+});
+
+describe('roadLabels', () => {
+  it('names a road only where it changes', () => {
+    const roads = ['A', 'A', 'B', '', 'B', 'A'];
+    const stops = roads.map((roadName, i) =>
+      stopAt(`7000${i}`, LAT0, LON0, `Stop ${i}`, roadName),
+    );
+    assert.deepEqual(
+      route.roadLabels(stops, stops.map((_, i) => i)),
+      ['A', '', 'B', '', '', 'A'],
+    );
+  });
+});
+
+describe('approachMinutes', () => {
+  const leadAt = (seconds: number): any => ({
+    estimatedArrival: new Date(NOW + seconds * 1000).toISOString(),
+  });
+  const leadAtMinutes = (mins: number) => leadAt(mins * 60);
+
+  it('never falls on the way to the boarding stop', () => {
+    assert.deepEqual(
+      route.approachMinutes([4, 1, 6, 8, 2].map(leadAtMinutes), NOW),
+      [null, null, null, null, 2],
+    );
+  });
+
+  it('follows one bus back from the boarding stop', () => {
+    assert.deepEqual(
+      route.approachMinutes([9, 1, 2, 4].map(leadAtMinutes), NOW),
+      [null, 1, 2, 4],
+    );
+  });
+
+  it('evens out small disagreements', () => {
+    assert.deepEqual(
+      route.approachMinutes([leadAt(130), leadAt(100), leadAt(200)], NOW),
+      [1, 1, 3],
+    );
   });
 });
 
