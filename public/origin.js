@@ -1662,3 +1662,63 @@ function sameSitePage(referrer, siteOrigin) {
     return false;
   }
 }
+
+/**
+ * The top link's text and destination: names the ezbus page the rider came
+ * from, or invites a first-time visitor to the board. A referrer from another
+ * site, a malformed one, an unknown path, this page itself or no referrer at
+ * all gives the default, which promises only what the link can do without a
+ * history to go back through.
+ *
+ * @param {{referrer: string, siteOrigin: string, path: string}} input
+ * @returns {{label: string, href: string, back: boolean}}
+ */
+export function backLink({ referrer, siteOrigin, path }) {
+  const fallback = { label: 'See buses near you', href: '/', back: false };
+  try {
+    const from = new URL(referrer);
+    if (from.origin !== new URL(siteOrigin).origin) return fallback;
+
+    const fromPath = trimSlash(from.pathname);
+    const thisPath = typeof path === 'string' ? trimSlash(path) : '';
+    if (fromPath === thisPath) return fallback;
+
+    if (fromPath === '/') {
+      return { label: '← Back to your stops', href: '/', back: true };
+    }
+    if (fromPath === '/buses') {
+      return { label: '← All bus services', href: '/buses', back: true };
+    }
+    const stop = /^\/stop\/(\d{5})$/.exec(fromPath);
+    if (stop) {
+      return {
+        label: `← Back to stop ${stop[1]}`,
+        href: `${fromPath}${from.search}`,
+        back: true,
+      };
+    }
+    const bus = /^\/bus\/([A-Za-z0-9]{1,5})$/.exec(fromPath);
+    if (bus) {
+      return {
+        label: `← Back to bus ${bus[1]}`,
+        href: `${fromPath}${from.search}`,
+        back: true,
+      };
+    }
+  } catch {
+    // A malformed referrer is simply not a page to go back to.
+  }
+  return fallback;
+}
+
+/**
+ * A path with trailing slashes removed, so `/buses/` reads as `/buses` while
+ * `/` stays itself.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function trimSlash(path) {
+  if (path.length <= 1) return path;
+  return path.replace(/\/+$/, '') || '/';
+}

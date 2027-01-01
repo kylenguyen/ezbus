@@ -17,6 +17,7 @@
 
 import {
   asOfFrom,
+  backLink,
   formatMetres,
   hasScheduled,
   HOLD_MS,
@@ -1099,7 +1100,7 @@ function renderMissing(svc) {
   el.body.innerHTML = `
     <p class="rt-sec">No such service</p>
     <div class="guard">${name} Check the number on the stop's pole or on the board.
-      <div class="g-actions"><a href="/">← Back to board</a></div>
+      <div class="g-actions"><a href="/">See buses near you</a></div>
     </div>`;
 }
 
@@ -1297,6 +1298,28 @@ function onDirTap(target) {
 
 // --- wiring -------------------------------------------------------------------------
 
+/** Names the page the rider came from and uses history when that page is ours. */
+function wireBackLink() {
+  const link = document.querySelector('.back a');
+  if (!link) return;
+  const back = backLink({
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+    path: location.pathname,
+  });
+  link.textContent = back.label;
+  link.setAttribute('href', back.href);
+  if (!back.back) return;
+
+  link.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+}
+
 function onAction(event) {
   const act = event.target.closest('[data-act]');
   if (act) {
@@ -1421,6 +1444,8 @@ setInterval(() => {
 }, TICK_MS);
 
 // --- boot ------------------------------------------------------------------------------
+
+wireBackLink();
 
 if (!serviceNo) {
   renderMissing(null);

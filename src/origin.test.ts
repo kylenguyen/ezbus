@@ -2513,3 +2513,53 @@ describe('returnTarget', () => {
     );
   });
 });
+
+describe('backLink', () => {
+  const input = (referrer: string, path = '/stop/10001') => ({
+    referrer,
+    siteOrigin: 'https://ezbus.sg',
+    path,
+  });
+
+  it('names the page the rider came from', () => {
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/')), {
+      label: '← Back to your stops',
+      href: '/',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/52021')), {
+      label: '← Back to stop 52021',
+      href: '/stop/52021',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/bus/157?stop=52021')), {
+      label: '← Back to bus 157',
+      href: '/bus/157?stop=52021',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/buses')), {
+      label: '← All bus services',
+      href: '/buses',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/52021/')), {
+      label: '← Back to stop 52021',
+      href: '/stop/52021',
+      back: true,
+    });
+  });
+
+  it('says what the link opens for a first visit', () => {
+    const fallback = { label: 'See buses near you', href: '/', back: false };
+    assert.deepEqual(origin.backLink(input('')), fallback);
+    assert.deepEqual(origin.backLink(input('https://www.google.com/')), fallback);
+    assert.deepEqual(origin.backLink(input('not a url')), fallback);
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/10001')), fallback);
+  });
+
+  it('does not trust odd paths', () => {
+    const fallback = { label: 'See buses near you', href: '/', back: false };
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/123')), fallback);
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/bus/1234567')), fallback);
+  });
+});

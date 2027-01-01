@@ -26,6 +26,7 @@ import {
   REFRESH_ON_VIEW_MS,
   SCHEDULED_KEY,
   asOfFrom,
+  backLink,
   dismissedHintRecord,
   distanceLabel,
   hasScheduled,
@@ -587,7 +588,7 @@ function renderGuard(sentence) {
     <p class="rt-sec">No such stop</p>
     <div class="guard">${sentence} Check the 5-digit code on the stop's pole or on the board.
       ${codeEntry()}
-      <div class="g-actions"><a href="/">← Back to board</a></div>
+      <div class="g-actions"><a href="/">See buses near you</a></div>
     </div>`;
 }
 
@@ -622,6 +623,28 @@ function renderAll() {
 }
 
 // --- wiring -------------------------------------------------------------------------
+
+/** Names the page the rider came from and uses history when that page is ours. */
+function wireBackLink() {
+  const link = document.querySelector('.back a');
+  if (!link) return;
+  const back = backLink({
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+    path: location.pathname,
+  });
+  link.textContent = back.label;
+  link.setAttribute('href', back.href);
+  if (!back.back) return;
+
+  link.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+}
 
 function onAction(event) {
   const act = event.target.closest('[data-act]');
@@ -699,6 +722,8 @@ setInterval(() => {
 }, TICK_MS);
 
 // --- boot ------------------------------------------------------------------------------
+
+wireBackLink();
 
 if (!code) {
   renderBadCode();
