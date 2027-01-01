@@ -124,6 +124,7 @@ const MOVED_M = 200; // re-rank the board once the live fix differs by this much
 const WAIT_HATCH_MS = 3_000;
 /** Enough to fill a phone's first screenful, so the wait has the board's shape. */
 const SKELETON_CARDS = 3;
+const wideBoard = window.matchMedia('(min-width: 40rem)');
 
 const el = {
   originChip: document.getElementById('origin-chip'),
@@ -531,6 +532,7 @@ function showSkeleton() {
   if (el.board.children.length > 0) return;
   el.board.innerHTML = SKELETON_CARD.repeat(SKELETON_CARDS);
   shellSignature = '';
+  packCards();
 }
 
 /**
@@ -622,6 +624,7 @@ const observer =
               if (stop && typeof stop.asOf === 'number' && now - stop.asOf > REFRESH_ON_VIEW_MS) {
                 stop.heldUntil = now + HOLD_MS;
                 paintBodies();
+                packCards();
                 if (viewRefreshTimer === null) {
                   viewRefreshTimer = setTimeout(() => {
                     viewRefreshTimer = null;
@@ -768,10 +771,35 @@ function paintBodies() {
   }
 }
 
+/**
+ * On the wide grid each card spans whole 8px tracks, so a short card keeps its own
+ * height and the next one fills the gap beneath it; on phones the grid is one
+ * column and the inline span is cleared.
+ */
+function packCards() {
+  for (const card of el.board.children) {
+    if (wideBoard.matches) {
+      const height = card.getBoundingClientRect().height;
+      card.style.gridRowEnd = `span ${Math.ceil((height + 16) / 8)}`;
+    } else {
+      card.style.gridRowEnd = '';
+    }
+  }
+}
+
 function render() {
   renderShells();
   paintBodies();
+  packCards();
 }
+
+if ('ResizeObserver' in window) {
+  new ResizeObserver(() => packCards()).observe(el.board);
+}
+wideBoard.addEventListener('change', packCards);
+// The webfont swaps in after the first paint and can re-wrap a card. The observer
+// above cannot see that: the board's height comes from the spans, not the cards.
+void document.fonts?.ready.then(packCards);
 
 /**
  * Takes the board off screen without forgetting it. The two statements must move
@@ -1046,6 +1074,7 @@ async function refreshArrivals() {
   } finally {
     for (const stop of board) stop.heldUntil = 0;
     paintBodies();
+    packCards();
   }
 }
 
@@ -1992,7 +2021,10 @@ document.addEventListener('visibilitychange', () => {
       held = true;
     }
   }
-  if (held) paintBodies();
+  if (held) {
+    paintBodies();
+    packCards();
+  }
   // Coming back after a while: re-check where we are before re-checking times.
   // This used to test `lastLoc` alone, which asked a place-mode user — who
   // usually holds no fix at all — for their location on every single focus.
@@ -2003,7 +2035,10 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => void refreshArrivals());
 
 setInterval(() => void refreshArrivals(), REFRESH_MS);
-setInterval(paintBodies, TICK_MS);
+setInterval(() => {
+  paintBodies();
+  packCards();
+}, TICK_MS);
 
 /**
  * Which journey this visit is. `decideBoot` owns the decision; this only applies

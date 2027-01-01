@@ -59,7 +59,7 @@ They have collided twice and both times it shipped:
    a focus ring and a crowded bus all looked alike.
 2. Void Deck was first drawn with **gate green** as the accent, which is the void deck's
    other signature colour and the more obvious choice. It is wrong here: `--seats` is
-   green, and the lead ETA cell puts a 1.65rem accent number directly above a small
+   green, and the lead ETA cell puts a `--t-5` accent number directly above a small
    crowding pill. Green over green is the first collision wearing a new hue. The
    turquoise is the resolution, not a preference — it keeps the two families ~37° apart.
 
@@ -109,9 +109,26 @@ Rules:
   shelter's 4G is exactly the cost AGENTS.md tells you to weigh.
 - `font-display: swap`, not `optional` — a first visit that never swapped would sit in
   the fallback for the whole session.
-- **Nothing on a card goes below ~11px (`0.7rem`).** The target is a phone held at arm's
+- **Nothing on a card goes below `--t-1` (0.7rem, ~11px).** The target is a phone held at arm's
   length in Singapore sunlight. Buy room by dropping content, never by shrinking type.
 - `font-variant-numeric: tabular-nums` on every figure that sits in a column.
+
+### Text sizes
+
+Six sizes, as tokens, and **no other `font-size` value is allowed anywhere in
+[public/styles.css](public/styles.css)**:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--t-1` | `0.7rem` | The floor: column headings, units, crowding labels, tags |
+| `--t-2` | `0.8rem` | Secondary lines, chips, small controls |
+| `--t-3` | `1rem` | Body, card names, and inputs so iOS never zooms the page |
+| `--t-4` | `1.2rem` | Service numbers, the other ETA cells, the intro heading |
+| `--t-5` | `1.65rem` | The lead ETA, pole-size stop code, wordmark |
+| `--t-6` | `2.1rem` | The largest plates on the stop and route pages |
+
+Inputs stay at `--t-3` (1rem) because anything smaller makes iPhone Safari zoom
+the page when the field takes focus. The lead minutes stay at `--t-5`.
 
 ## Shape and layout
 
@@ -124,6 +141,11 @@ Rules:
   (drop the third arrival column), `max-height: 620px` (drop the intro's example, keep
   both doors) and `min-width: 40rem` (multi-column board). All three encode a measured
   decision — read the comment above one before changing it.
+- **From `min-width: 40rem` the board is a packed grid.** It has an 8px row track and
+  `grid-auto-flow: dense`, and `packCards()` in [public/app.js](public/app.js) gives each
+  card a row span from its own height plus 16px of gap. A short card therefore keeps its
+  own height instead of stretching to its neighbour's, and the next card fills the gap
+  beneath it.
 - Gutters follow `env(safe-area-inset-*)`.
 
 ### Card anatomy
@@ -131,10 +153,10 @@ Rules:
 The head is a filled plate (`--surface-2`) and reads top-down as:
 
 ```
-Opp Blk 123 ›                        ☆   ← .card-name   1rem/650, the recognised thing;
+Opp Blk 123 ›                        ☆   ← .card-name   --t-3/650, the recognised thing;
                                             the pin rides the name line, top-right
 Ang Mo Kio Ave 3 [180 m · 2 min walk] · 43179
-                                         ← .card-sub, one even 0.78rem muted line, the
+                                         ← .card-sub, one even --t-2 muted line, the
                                             full plate width; the code is always its
                                             last item
 ```
@@ -176,7 +198,7 @@ covers its head the same way, with the pin lifted to `z-index: 2` so it remains
 its own target.
 
 **A long stop folds.** A card with more than eight services draws six rows and
-a full-width `.more` button last in the body: `--accent`, 0.8rem, 600, no
+a full-width `.more` button last in the body: `--accent`, `--t-2`, 600, no
 background, a `--border` top rule. Closed it reads `Show all N buses` with the
 hidden numbers on a `--muted` line underneath; open it reads `Show fewer buses`
 and shows all of them. Eight services or fewer draw no button at all.
