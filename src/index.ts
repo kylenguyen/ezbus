@@ -675,7 +675,7 @@ const relatedRows = (service: RouteService, directions: RouteDirectionPayload[])
     const summary = !other || !ends
       ? ''
       : other.loop
-        ? `⟲ Loop at ${other.loopDesc || ends.origin.description}`
+        ? `Loop at ${other.loopDesc || ends.origin.description}`
         : `${ends.origin.description} → ${ends.destination.description}`;
     return { ...entry, summary };
   });

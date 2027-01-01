@@ -148,7 +148,7 @@ describe('buildRouteStatic', () => {
       ]),
     ]);
     assert.equal((loopHtml.match(/href="\/stop\/10001"/g) ?? []).length, 2);
-    assert.ok(loopHtml.includes('⟲ Loop at Opp Blk 101'));
+    assert.ok(loopHtml.includes('<span class="ic ic-loop" aria-hidden="true"></span> Loop at Opp Blk 101'));
     const codes = [...loopHtml.matchAll(/href="\/stop\/(\d{5})"/g)].map((m) => m[1]);
     assert.deepEqual(codes, ['10001', '10009', '10001']);
   });
@@ -157,7 +157,7 @@ describe('buildRouteStatic', () => {
     const loopHtml = buildRouteStatic({ ...LOOP, loopDesc: '' }, [
       direction(1, [joined('10001', 1, 'Blk 101', 'Demo Ave 1'), joined('10001', 2, 'Blk 101', 'Demo Ave 1')]),
     ]);
-    assert.ok(loopHtml.includes('⟲ Loop at Blk 101'));
+    assert.ok(loopHtml.includes('<span class="ic ic-loop" aria-hidden="true"></span> Loop at Blk 101'));
   });
 
   it('renders a join-miss as its bare code, with no road span', () => {
@@ -632,8 +632,19 @@ describe('buildRouteHead', () => {
       direction(1, [joined('10001', 1, 'Blk 101', 'Demo Ave 1'), joined('10001', 2, 'Blk 101', 'Demo Ave 1')]),
     ]);
     assert.ok(loopHtml.includes('Blk 101 — loop service</h1>'));
-    assert.ok(loopHtml.includes('<p class="loop-badge">⟲ Loop at Opp Blk 101</p>'));
+    assert.ok(
+      loopHtml.includes(
+        '<p class="loop-badge"><span class="ic ic-loop" aria-hidden="true"></span> Loop at Opp Blk 101</p>',
+      ),
+    );
     assert.ok(!loopHtml.includes('dir-toggle'));
+  });
+
+  it('draws the loop badge from the set', () => {
+    const loopHtml = buildRouteHead(LOOP, [
+      direction(1, [joined('10001', 1, 'Blk 101', 'Demo Ave 1'), joined('10001', 2, 'Blk 101', 'Demo Ave 1')]),
+    ]);
+    assert.ok(loopHtml.includes('<span class="ic ic-loop" aria-hidden="true"></span> Loop at Opp Blk 101'));
   });
 
   it('drops the "runs" span when the feed has no weekday schedule', () => {
@@ -716,6 +727,48 @@ describe('route page heading and title invariants', () => {
   it('route.js only names the tab when the server did not', () => {
     assert.ok(!script.includes('route & arrivals · ezbus'), 'the old unconditional title is back');
     assert.match(script, /if \(!serverHead\) document\.title =/);
+  });
+
+  const stripComments = (source: string): string =>
+    source
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+
+  const fn = (name: string): string => {
+    const from = script.indexOf(`function ${name}(`);
+    assert.notEqual(from, -1, `${name}() must exist in route.js`);
+    const end = script.indexOf('\n}\n', from);
+    assert.notEqual(end, -1, `${name}() must be a top-level function`);
+    return script.slice(from, end);
+  };
+
+  it('the client carries no emoji or font symbols', () => {
+    const stripped = stripComments(script);
+    for (const symbol of ['📍', '↩', '★', '☆', '⟲']) {
+      assert.ok(!stripped.includes(symbol), `found ${symbol} outside a comment`);
+    }
+  });
+
+  it('draws the panel from the shared cells', () => {
+    assert.match(
+      script,
+      /import\s*\{[^}]*\betaCells\b[^}]*\}\s*from '\.\/arrival-cells\.js'/,
+      'etaCells must be imported from arrival-cells.js',
+    );
+    assert.ok(!script.includes('function etaCell('), 'route.js must not define its own etaCell');
+  });
+
+  it('draws no bus from old times', () => {
+    const body = fn('renderWindow');
+    const notice = body.indexOf('timesNotice(');
+    const placement = body.indexOf('const placement =');
+    assert.notEqual(notice, -1, 'renderWindow must compute the old-times notice');
+    assert.notEqual(placement, -1, 'renderWindow must decide the placement');
+    assert.ok(notice < placement, 'the notice must be known before the placement is decided');
+    const line = body.slice(placement, body.indexOf('\n', placement));
+    assert.ok(line.includes('!notice'), 'the placement must depend on the notice being empty');
+    assert.ok(line.includes('busMarkPlacement('), 'a fresh window must still place the mark');
   });
 });
 

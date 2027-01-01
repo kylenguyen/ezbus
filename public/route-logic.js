@@ -7,7 +7,7 @@
 // computed-specifier way src/origin.test.ts imports origin.js — so do not
 // inline any of it back into the glue.
 
-import { isUsableCoord, originCoord, readOriginRecord } from './origin.js';
+import { isUsableCoord, originCoord, readOriginRecord, upcomingBuses } from './origin.js';
 
 // --- contract constants ---------------------------------------------------
 
@@ -643,9 +643,11 @@ export function installHintVisible({ hasPrompt, dismissed, mode, anchorSource })
  *
  * `failed` (the fetch or the stop failed) and `none` (it worked, nothing is
  * coming) stay apart for the reason `filterServiceEta` gives. Up to three
- * buses, in the order DataMall listed them, skipping any without a parseable
- * timing; minutes are floored like the board's, and a timing already past
- * reads 0 — the caller shows it as "Arr", as the anchor panel does.
+ * upcoming buses, in the order DataMall listed them, skipping any without a
+ * parseable timing or more than the overdue limit past; minutes are floored
+ * like the board's, and a timing already past reads 0 — the caller shows it as
+ * "Arr", as the anchor panel does. A service with buses whose times have all
+ * gone is `ok` with no minutes, not `none`.
  *
  * @param {Parameters<typeof filterServiceEta>[0]} entry
  * @param {unknown} serviceNo
@@ -655,14 +657,18 @@ export function installHintVisible({ hasPrompt, dismissed, mode, anchorSource })
 export function departureSummary(entry, serviceNo, now) {
   const buses = filterServiceEta(entry, serviceNo);
   if (buses === null) return { state: 'failed' };
-  const times = buses
-    .map((bus) =>
-      bus && typeof bus.estimatedArrival === 'string' ? Date.parse(bus.estimatedArrival) : NaN,
-    )
-    .filter(Number.isFinite)
-    .slice(0, 3);
-  if (times.length === 0) return { state: 'none' };
-  return { state: 'ok', minutes: times.map((at) => Math.max(0, Math.floor((at - now) / 60_000))) };
+  const readable = buses.some((bus) => {
+    if (!bus || typeof bus.estimatedArrival !== 'string') return false;
+    return Number.isFinite(Date.parse(bus.estimatedArrival));
+  });
+  if (!readable) return { state: 'none' };
+  const upcoming = upcomingBuses(buses, now).slice(0, 3);
+  return {
+    state: 'ok',
+    minutes: upcoming.map((bus) =>
+      Math.max(0, Math.floor((Date.parse(bus.estimatedArrival) - now) / 60_000)),
+    ),
+  };
 }
 
 /**

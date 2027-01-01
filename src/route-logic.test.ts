@@ -694,6 +694,41 @@ describe('departureSummary', () => {
     assert.deepEqual(summary, { state: 'ok', minutes: [0] });
   });
 
+  it('leaves out a departure that has gone', () => {
+    const summary = route.departureSummary(
+      entry([
+        {
+          serviceNo: '74',
+          buses: [
+            { estimatedArrival: at(-3) },
+            { estimatedArrival: at(4) },
+            { estimatedArrival: at(12) },
+          ],
+        },
+      ]),
+      '74',
+      NOW,
+    );
+    assert.deepEqual(summary, { state: 'ok', minutes: [4, 12] });
+  });
+
+  it('keeps an all-overdue service apart from one with no buses', () => {
+    const overdue = route.departureSummary(
+      entry([
+        {
+          serviceNo: '74',
+          buses: [{ estimatedArrival: at(-3) }, { estimatedArrival: at(-5) }],
+        },
+      ]),
+      '74',
+      NOW,
+    );
+    assert.deepEqual(overdue, { state: 'ok', minutes: [] });
+    const none = route.departureSummary(entry([{ serviceNo: '74', buses: [] }]), '74', NOW);
+    assert.deepEqual(none, { state: 'none' });
+    assert.deepEqual(route.departureSummary(entry([]), '74', NOW), { state: 'none' });
+  });
+
   it('skips buses without a parseable timing, and says none when nothing is left', () => {
     const mixed = route.departureSummary(
       entry([{ serviceNo: '74', buses: [{ estimatedArrival: null }, { estimatedArrival: 'soon' }, { estimatedArrival: at(7) }] }]),

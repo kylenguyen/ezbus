@@ -16,10 +16,17 @@
 //                         stop.js write: pin here is pin on the board
 
 import {
+  asOfFrom,
   formatMetres,
+  hasScheduled,
+  HOLD_MS,
   isUsableCoord,
   originCoord,
   readOriginRecord,
+  REFRESH_ON_VIEW_MS,
+  SCHEDULED_KEY,
+  timesNotice,
+  upcomingBuses,
 } from './origin.js';
 import {
   arrivalsParams,
@@ -44,6 +51,7 @@ import {
   UPSTREAM_WINDOW,
   windowFor,
 } from './route-logic.js';
+import { etaCells, timesOld } from './arrival-cells.js';
 import { VEHICLE, vehicleIcon } from './vehicle-marks.js';
 
 const ANCHOR_KEY = 'bus-route.anchor.v1';
@@ -105,16 +113,23 @@ let changeDirIndex = 0;
 let arrivalsByCode = new Map();
 /** Whether any arrivals batch has landed for the current window. */
 let arrivalsFresh = false;
+/** When the current window's times were received, from the server's ageMs. */
+let arrivalsAsOf = null;
+/** While a refresh is on its way, the old-times notice is held back until then. */
+let arrivalsHeldUntil = 0;
 
 /**
  * The picker's live line: the first stop of the direction on screen, its last
- * /api/arrivals entry (null on failure), and whether anything has landed for
- * that stop yet. Kept apart from the window's state above — the picker and the
- * anchored window never show at once, but they must not share a batch.
+ * /api/arrivals entry (null on failure), whether anything has landed for
+ * that stop yet, and when its times were received. Kept apart from the window's
+ * state above — the picker and the anchored window never show at once, but they
+ * must not share a batch.
  */
 let nextCode = null;
 let nextEntry = null;
 let nextFresh = false;
+let nextAsOf = null;
+let nextHeldUntil = 0;
 
 /**
  * What the picker list is showing, row for row. Written in the same synchronous
@@ -182,13 +197,6 @@ const escape = (value) =>
     /[&<>"']/g,
     (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch],
   );
-
-const LOAD_LABEL = { SEA: 'Seats', SDA: 'Standing', LSD: 'Crowded' };
-const LOAD_TITLE = {
-  SEA: 'Seats available',
-  SDA: 'Standing room available',
-  LSD: 'Limited standing — crowded',
-};
 
 /** Minutes until an ISO arrival, floored — the board's rule, same clock passed in. */
 function minutesUntil(iso, now) {
@@ -338,6 +346,8 @@ function setAnchor(stop, source) {
   expanded = new Map();
   arrivalsByCode = new Map();
   arrivalsFresh = false;
+  arrivalsAsOf = null;
+  arrivalsHeldUntil = 0;
 
   const url = new URL(location.href);
   url.searchParams.set('stop', stop.code);
@@ -382,19 +392,38 @@ async function refreshArrivals() {
   const current = currentWindow();
   if (!current?.win) return;
 
-  const params = arrivalsParams([...current.win.upstreamCodes, current.win.anchorCode]);
+  const codes = [...current.win.upstreamCodes, current.win.anchorCode];
+  const params = arrivalsParams(codes);
   if (!params) return;
 
   try {
     const res = await fetch(`/api/arrivals?${params}`);
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
-    arrivalsByCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry]));
+    const entries = data.arrivals ?? [];
+    arrivalsByCode = new Map(entries.map((entry) => [entry.code, entry]));
+    const receivedAt = Date.now();
+    let oldest = null;
+    for (const entry of entries) {
+      if (!codes.includes(entry?.code)) continue;
+      const asOf = asOfFrom(entry?.ageMs, receivedAt);
+      if (asOf !== null && (oldest === null || asOf < oldest)) oldest = asOf;
+    }
+    arrivalsAsOf = oldest;
     arrivalsFresh = true;
     stamp(data.fetchedAt);
-    if (mode === 'anchored') renderBody();
   } catch {
-    // Leave the last good timings on screen; the next tick tries again.
+    if (!arrivalsFresh) {
+      // The first request failed: stop pulsing and say so instead of waiting
+      // forever on bars that will never fill.
+      arrivalsByCode = new Map();
+      arrivalsAsOf = null;
+      arrivalsFresh = true;
+    }
+    // Otherwise leave the last good timings on screen; the next tick tries again.
+  } finally {
+    arrivalsHeldUntil = 0;
+    if (mode === 'anchored') renderBody();
   }
 }
 
@@ -419,6 +448,8 @@ async function refreshNext() {
     nextCode = code;
     nextEntry = null;
     nextFresh = false;
+    nextAsOf = null;
+    nextHeldUntil = 0;
     renderNext();
   }
   const params = arrivalsParams([code]);
@@ -428,7 +459,9 @@ async function refreshNext() {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     if (code !== nextCode) return;
+    const receivedAt = Date.now();
     nextEntry = (data.arrivals ?? []).find((entry) => entry.code === code) ?? null;
+    nextAsOf = nextEntry ? asOfFrom(nextEntry.ageMs, receivedAt) : null;
     nextFresh = true;
     stamp(data.fetchedAt);
   } catch {
@@ -436,10 +469,15 @@ async function refreshNext() {
     // Keep a good answer through one bad refresh; with none, say so.
     if (!nextFresh) {
       nextEntry = null;
+      nextAsOf = null;
       nextFresh = true;
     }
+  } finally {
+    if (code === nextCode) {
+      nextHeldUntil = 0;
+      renderNext();
+    }
   }
-  renderNext();
 }
 
 // --- rendering ----------------------------------------------------------------
@@ -468,7 +506,7 @@ function renderHead() {
     .join(' · ');
 
   const toggle = route.loop
-    ? `<p class="loop-badge">⟲ Loop at ${escape(route.loopDesc ?? dir.destination.description)}</p>`
+    ? `<p class="loop-badge"><span class="ic ic-loop" aria-hidden="true"></span> Loop at ${escape(route.loopDesc ?? dir.destination.description)}</p>`
     : route.directions.length > 1
       ? `<div class="dir-toggle" role="group" aria-label="Direction of travel">${route.directions
           .map(
@@ -506,13 +544,15 @@ function renderNotices() {
     const change = '<button type="button" class="chip-act" data-act="change">Change ›</button>';
     if (translated) {
       chips.push(
-        `<div class="note-chip">↩ Return stop · ${escape(formatMetres(translated.distanceM))}
+        `<div class="note-chip">Return stop · ${escape(formatMetres(translated.distanceM))}
            from ${escape(anchor.stop.description)} ${change}</div>`,
       );
     } else if (anchor.source === 'remembered') {
       chips.push(`<div class="note-chip">Your usual stop on this route ${change}</div>`);
     } else if (anchor.source === 'nearest') {
-      chips.push(`<div class="note-chip">📍 Nearest stop on this route to you ${change}</div>`);
+      chips.push(
+        `<div class="note-chip"><span class="ic ic-pin" aria-hidden="true"></span> Nearest stop on this route to you ${change}</div>`,
+      );
     }
   }
 
@@ -558,40 +598,6 @@ function etaInline(lead, now) {
   return `<span class="eta-inline">${mins}<span class="eta-unit">min</span></span>`;
 }
 
-/** One arrival cell in the anchor panel — renderEta's markup, minus the vehicle tags. */
-function etaCell(bus, index, now) {
-  const lead = index === 0;
-  const classes = ['eta'];
-  if (lead) classes.push('eta-lead');
-
-  if (!bus || !bus.estimatedArrival) {
-    return `<div class="${classes.join(' ')} eta-empty">
-      <span class="eta-value">–</span>${lead ? '<span class="eta-load"></span>' : ''}
-    </div>`;
-  }
-
-  const mins = minutesUntil(bus.estimatedArrival, now);
-  if (mins <= 1) classes.push('arriving');
-  if (!bus.monitored) classes.push('scheduled');
-
-  const value =
-    mins <= 0
-      ? '<span class="eta-value">Arr</span>'
-      : `<span class="eta-value">${mins}${lead ? '<span class="eta-unit">min</span>' : ''}</span>`;
-
-  const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
-  const load = label
-    ? `<span class="eta-load load-${escape(bus.load.toLowerCase())}" title="${escape(
-        LOAD_TITLE[bus.load],
-      )}">${escape(label)}</span>`
-    : lead
-      ? '<span class="eta-load"></span>'
-      : '';
-
-  const title = bus.monitored ? '' : ' title="Scheduled timing — bus not currently tracked"';
-  return `<div class="${classes.join(' ')}"${title}>${value}${load}</div>`;
-}
-
 /** The anchor panel's live rows: this service's next three buses, or why not. */
 function panelServices(code, now) {
   if (!arrivalsFresh) {
@@ -603,13 +609,16 @@ function panelServices(code, now) {
   if (buses === null) return '<p class="card-msg">Timings unavailable — will retry.</p>';
   if (buses.length === 0) return '<p class="card-msg">No buses at this hour.</p>';
 
+  const schedKey = hasScheduled([{ buses }], now)
+    ? `<p class="sched-key hp-key">${escape(SCHEDULED_KEY)}</p>`
+    : '';
   return `<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
     <ul class="services"><li class="service">
       <div class="service-id"><span class="service-no">${escape(serviceNo)}</span></div>
-      ${etaCell(buses[0], 0, now)}${etaCell(buses[1], 1, now)}${etaCell(buses[2], 2, now)}
-    </li></ul>`;
+      ${etaCells(buses, now)}
+    </li></ul>${schedKey}`;
 }
 
 /**
@@ -663,14 +672,19 @@ function renderWindow() {
 
   // One clock read for the whole spine, like the board's cards.
   const now = Date.now();
+  const notice = timesNotice({
+    asOf: arrivalsAsOf,
+    now,
+    heldUntil: arrivalsHeldUntil,
+  });
   const leads = [...win.upstreamCodes, win.anchorCode].map((code) => {
     const buses = filterServiceEta(arrivalsByCode.get(code), serviceNo);
-    return Array.isArray(buses) ? (buses[0] ?? null) : null;
+    return upcomingBuses(buses, now)[0] ?? null;
   });
   // What the timings support, then which row can carry it. Both rules live in
-  // route-logic.js; stale arrivals are the ladder's top rung and belong here,
-  // because nothing on screen is a timing yet.
-  const placement = arrivalsFresh ? busMarkPlacement(leads, now) : null;
+  // route-logic.js; while the notice says the times are old, nothing on screen
+  // is a timing yet, so the mark and the dimming stand down.
+  const placement = arrivalsFresh && !notice ? busMarkPlacement(leads, now) : null;
   const target = markTarget(placement, plan, from, anchorIdx);
 
   // Built once, emitted on exactly one row. `approx` marks the placements that
@@ -781,6 +795,7 @@ function renderWindow() {
 
   el.body.innerHTML = `
     <p class="rt-sec">Approaching your stop</p>
+    ${timesOld(notice)}
     <ul class="spine">${above.join('')}</ul>
     <div class="here-panel">
       <div class="hp-head">
@@ -828,7 +843,9 @@ function installHint() {
 function panelActions(stop) {
   const pinned = isPinnedCode(readPinList(readRaw(PINS_KEY)), stop.code);
   const pin = `<button type="button" class="hp-act${pinned ? ' on' : ''}" data-act="pin" aria-pressed="${pinned}">${
-    pinned ? '★ On your board' : '☆ Pin to your board'
+    pinned
+      ? '<span class="ic ic-star" aria-hidden="true"></span> On your board'
+      : '<span class="ic ic-star-line" aria-hidden="true"></span> Pin to your board'
   }</button>`;
   const board = pinned ? '<a class="hp-act" href="/">Open board</a>' : '';
   return `<div class="hp-acts">${pin}${board}<a class="hp-act" href="/stop/${escape(stop.code)}">All buses here ›</a></div>`;
@@ -864,7 +881,7 @@ function renderPicker() {
 
   const locDoor = geolocationSupported
     ? `<button type="button" class="loc-door${locBusy ? ' busy' : ''}" data-act="loc"
-         ${locBusy ? 'disabled' : ''}>📍 ${locBusy ? 'Locating…' : 'Use my location'}</button>
+         ${locBusy ? 'disabled' : ''}><span class="ic ic-pin" aria-hidden="true"></span> <span class="loc-door-label">${locBusy ? 'Locating…' : 'Use my location'}</span></button>
        <p id="door-note" class="door-note" ${locDenied ? '' : 'hidden'}>
          Location unavailable here — search above or tap your stop below instead.</p>`
     : '';
@@ -900,8 +917,14 @@ function renderPicker() {
  */
 function nextLine(now) {
   const origin = route?.directions[dirIndex]?.origin?.description ?? '';
+  const fresh = nextFresh && nextCode === nextStopCode();
+  const notice = timesNotice({
+    asOf: fresh ? nextAsOf : null,
+    now,
+    heldUntil: nextHeldUntil,
+  });
   let times;
-  if (!nextFresh || nextCode !== nextStopCode()) {
+  if (!fresh) {
     times = '<span class="sk sk-eta skeleton" aria-hidden="true"></span>';
   } else {
     const summary = departureSummary(nextEntry, serviceNo, now);
@@ -910,17 +933,20 @@ function nextLine(now) {
         ? '<span class="rt-next-msg">Timings unavailable — will retry</span>'
         : summary.state === 'none'
           ? '<span class="rt-next-msg">No buses at this hour</span>'
-          : summary.minutes
-              .map((mins, index) =>
-                mins <= 0
-                  ? `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">Arr</span>`
-                  : `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">${mins}<span class="eta-unit">min</span></span>`,
-              )
-              .join('');
+          : summary.minutes.length === 0
+            ? '<span class="rt-next-msg">–</span>'
+            : summary.minutes
+                .map((mins, index) =>
+                  mins <= 0
+                    ? `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">Arr</span>`
+                    : `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">${mins}<span class="eta-unit">min</span></span>`,
+                )
+                .join('');
   }
   return `<div class="rt-next" id="rt-next" aria-live="polite">
       <span class="rt-next-label">Next bus ${escape(serviceNo)} from ${escape(origin)}</span>
       <span class="rt-next-times">${times}</span>
+      ${timesOld(notice)}
     </div>`;
 }
 
@@ -1156,7 +1182,8 @@ function updateLocDoor() {
   if (!door) return;
   door.classList.toggle('busy', locBusy);
   door.disabled = locBusy;
-  door.textContent = locBusy ? '📍 Locating…' : '📍 Use my location';
+  const label = door.querySelector('.loc-door-label');
+  if (label) label.textContent = locBusy ? 'Locating…' : 'Use my location';
   if (note) note.hidden = !locDenied;
 }
 
@@ -1216,6 +1243,8 @@ function onDirTap(target) {
     expanded = new Map();
     arrivalsByCode = new Map();
     arrivalsFresh = false;
+    arrivalsAsOf = null;
+    arrivalsHeldUntil = 0;
     renderAll();
     void refreshArrivals();
     return;
@@ -1340,8 +1369,23 @@ window.addEventListener('appinstalled', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refreshArrivals();
+  if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (mode === 'anchored') {
+    if (arrivalsFresh && arrivalsAsOf !== null && now - arrivalsAsOf > REFRESH_ON_VIEW_MS) {
+      arrivalsHeldUntil = now + HOLD_MS;
+      renderBody();
+    }
+  } else if ((mode === 'picker' || mode === 'guard') && hat !== 'change') {
+    if (nextFresh && nextAsOf !== null && now - nextAsOf > REFRESH_ON_VIEW_MS) {
+      nextHeldUntil = now + HOLD_MS;
+      renderNext();
+    }
+  }
+  void refreshArrivals();
 });
+
+window.addEventListener('online', () => void refreshArrivals());
 
 setInterval(() => void refreshArrivals(), REFRESH_MS);
 setInterval(() => {

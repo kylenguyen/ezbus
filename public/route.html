@@ -32,9 +32,10 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- Fetched in parallel with route.js, which imports them, rather than after.
-         route-logic.js itself imports origin.js, so both are named here. -->
+         route-logic.js and arrival-cells.js themselves import origin.js, so it is named here. -->
     <link rel="modulepreload" href="/origin.js" />
     <link rel="modulepreload" href="/route-logic.js" />
+    <link rel="modulepreload" href="/arrival-cells.js" />
     <link rel="modulepreload" href="/vehicle-marks.js" />
     <link rel="stylesheet" href="/styles.css" />
     <!-- Same reasoning as index.html: preloaded so the stencilled service number
