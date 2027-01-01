@@ -42,6 +42,7 @@ import {
   HOLD_MS,
   introVariant,
   isIncoming,
+  linkRow,
   moveActive,
   noStopsMessage,
   originCoord,
@@ -1257,15 +1258,18 @@ function renderOrigins() {
  * The only place that knows the endpoint: the URL, the response key and the row
  * mapping all live here, so a change to any of them is a change to one function.
  *
- * Rows come back already converted — each carries a ready `Place`, or `null` for
- * one the board could not be ranked from — because `finderState` filters on that
- * and `choosePlace` commits it with no second lookup.
+ * Rows come back already converted: first the buses and stops the query names, as
+ * `{ link }`, then addresses as `{ place }`, with `null` for one the board could not
+ * be ranked from. `finderState` drops the unusable ones and `chooseRow` commits the
+ * rest with no second lookup.
  */
 async function fetchPlaces(query) {
   const res = await fetch(`/api/places?q=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error(String(res.status));
   const data = await res.json();
-  return (data.places ?? []).map((row) => ({ place: placeFromRow(row) }));
+  const links = (Array.isArray(data.links) ? data.links : []).map((link) => ({ link }));
+  const places = (data.places ?? []).map((row) => ({ place: placeFromRow(row) }));
+  return [...links, ...places];
 }
 
 /**
@@ -1326,7 +1330,17 @@ function applyFinder() {
  */
 function renderRows(rows) {
   el.results.innerHTML = rows
-    .map(({ place }, index) => {
+    .map((row, index) => {
+      if (row.link) {
+        const link = linkRow(row.link);
+        return `
+        <li class="result-row" id="opt-${index}" role="option" data-index="${index}"
+            aria-selected="false">
+          <span class="result-primary">${escape(link.primary)}</span>
+          ${link.secondary ? `<span class="result-secondary">${escape(link.secondary)}</span>` : ''}
+        </li>`;
+      }
+      const { place } = row;
       const detail = place.postal
         ? `Singapore ${place.postal}`
         : place.code
@@ -1505,7 +1519,7 @@ async function commitSearch() {
   });
   switch (decision.action) {
     case 'choose':
-      choosePlace(searchRows[decision.index]?.place);
+      chooseRow(searchRows[decision.index]);
       break;
     case 'note':
       note(decision.message);
@@ -1552,6 +1566,21 @@ function togglePin(code) {
 function choosePlace(place) {
   if (!place) return;
   void switchOrigin(place);
+}
+
+/**
+ * A chosen result row: a bus or stop link navigates to its page, while a place
+ * becomes the origin the board is ranked from. The guard matches `choosePlace`'s
+ * — an index can stop addressing a row when the list is rewritten.
+ */
+function chooseRow(row) {
+  if (!row) return;
+  if (row.link) {
+    const link = linkRow(row.link);
+    if (link) location.href = link.href;
+    return;
+  }
+  choosePlace(row.place);
 }
 
 /**
@@ -1877,7 +1906,7 @@ document.addEventListener('keydown', (event) => {
 el.results.addEventListener('click', (event) => {
   const row = event.target.closest('[data-index]');
   if (!row) return;
-  choosePlace(searchRows[Number(row.dataset.index)]?.place);
+  chooseRow(searchRows[Number(row.dataset.index)]);
 });
 
 // "Got it" retires the tip outright rather than counting one more showing: the

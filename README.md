@@ -49,9 +49,10 @@ not a bug.
    around it — the 8 stops nearest that address — and later visits open the same
    way, with no location request at all. A full 6-digit postal code commits on
    Enter without a tap, and so does a 5-digit stop code. Arrow keys move the
-   highlight; Enter takes the highlighted row over anything typed. Choosing an
-   address pins nothing; ★ is still how a stop is pinned. Distances are then
-   metres and a walking time from that address.
+   highlight; Enter takes the highlighted row over anything typed. A bus number
+   or stop name is offered in the same list and opens that bus's or stop's page.
+   Choosing an address pins nothing; ★ is still how a stop is pinned. Distances
+   are then metres and a walking time from that address.
 6. The last five addresses chosen come back as one-tap rows, always on screen while
    the panel is open rather than only when the box is empty — so a place checked
    every morning is one tap from the board, and a search that is unreachable costs

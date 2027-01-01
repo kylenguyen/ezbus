@@ -650,15 +650,17 @@ const COMMIT_HINT = 'Enter a 6-digit postal code, or at least two letters.';
  * 3. Six digits, with or without the `S` a Singaporean naturally types.
  * 4. Five digits — the stop-code escape hatch.
  * 5. Too little typed.
- * 6. Rows on screen and nothing to disambiguate them: wait. Committing the top
+ * 6. A single unambiguous link: a bus link at the top is what the typed service
+ *    names, and a lone stop link is the only match.
+ * 7. Rows on screen and nothing to disambiguate them: wait. Committing the top
  *    row would guess between places the user can see and has not chosen.
- * 7. Nothing matched, in `finderState`'s exact words.
+ * 8. Nothing matched, in `finderState`'s exact words.
  *
  * A row that reaches here is already rankable — `finderState` drops the rest
  * before they are rendered — so this no longer re-checks coordinates the way the
  * stop-code version had to.
  *
- * @param {{value?: unknown, rows?: Array<{place?: Place | null}> | null,
+ * @param {{value?: unknown, rows?: Array<{place?: Place | null, link?: unknown}> | null,
  *   status?: 'idle' | 'searching' | 'ok' | 'offline', activeIndex?: unknown}} input
  * @returns {{action: 'choose', index: number} | {action: 'note', message: string} |
  *   {action: 'wait'}}
@@ -675,7 +677,11 @@ export function commitDecision({ value, rows, status, activeIndex }) {
   if (status === 'offline') return { action: 'wait' };
 
   const active = Number.isFinite(activeIndex) ? Math.trunc(activeIndex) : -1;
-  if (active >= 0 && active < list.length && list[active]?.place) {
+  if (
+    active >= 0 &&
+    active < list.length &&
+    (list[active]?.place || linkRow(list[active]?.link))
+  ) {
     return { action: 'choose', index: active };
   }
 
@@ -697,7 +703,12 @@ export function commitDecision({ value, rows, status, activeIndex }) {
   // how much is needed.
   if (query.length < 2) return { action: 'note', message: COMMIT_HINT };
 
-  if (list.some((row) => row?.place)) return { action: 'wait' };
+  const first = list[0];
+  const firstLink = first?.link && linkRow(first.link) ? first.link : null;
+  if (firstLink?.kind === 'bus') return { action: 'choose', index: 0 };
+  if (list.length === 1 && firstLink?.kind === 'stop') return { action: 'choose', index: 0 };
+
+  if (list.some((row) => row?.place || linkRow(row?.link))) return { action: 'wait' };
 
   // Same sentence `finderState` already wrote under the box; Enter should not
   // rephrase a fact the user is already looking at.
@@ -1016,14 +1027,14 @@ function recentKey(place) {
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /** What the panel says when there is one character in the box. */
-const SHORT_NOTE = 'Keep typing — 2 letters, or a 6-digit postal code.';
+const SHORT_NOTE = 'Keep typing — 2 letters, a 6-digit postal code, or "bus 8".';
 
 /**
  * The no-match sentence. A constant because `commitDecision` must return the
  * exact same bytes: pressing Enter should never rephrase a fact the user is
  * already reading under the box.
  */
-const NO_MATCH_NOTE = 'No address matched.';
+const NO_MATCH_NOTE = 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).';
 
 /** Shown when the search request itself failed — the board and the pins are fine. */
 const OFFLINE_NOTE = 'Search is unavailable right now.';
@@ -1155,15 +1166,49 @@ export function originsState({ origin, recents, geolocationSupported }) {
 }
 
 /**
+ * A bus or stop offered by the finder, as one row: its page, what leads and what
+ * sits underneath it. Null for a link missing any field it needs, so the caller
+ * can drop it before it is rendered.
+ *
+ * @param {unknown} link
+ * @returns {{href: string, primary: string, secondary: string} | null}
+ */
+export function linkRow(link) {
+  if (!link || typeof link !== 'object' || Array.isArray(link)) return null;
+  if (link.kind === 'bus') {
+    if (typeof link.serviceNo !== 'string' || !link.serviceNo) return null;
+    if (typeof link.summary !== 'string') return null;
+    return {
+      href: `/bus/${encodeURIComponent(link.serviceNo)}`,
+      primary: `Bus ${link.serviceNo}`,
+      secondary: link.summary,
+    };
+  }
+  if (link.kind === 'stop') {
+    if (typeof link.code !== 'string' || !link.code) return null;
+    if (typeof link.description !== 'string' || !link.description) return null;
+    if (typeof link.roadName !== 'string') return null;
+    const road = link.roadName.trim();
+    return {
+      href: `/stop/${encodeURIComponent(link.code)}`,
+      primary: link.description,
+      secondary: road ? `Stop ${link.code} · ${road}` : `Stop ${link.code}`,
+    };
+  }
+  return null;
+}
+
+/**
  * The whole finder panel, decided in one place: six states, and every attribute
  * the apply site sets, so `app.js` is a run of one-line assignments with no
  * branch left in it.
  *
- * Rows arrive already converted — each carries a ready `Place` — so committing is
- * `choosePlace(rows[i].place)` with no second lookup and no branch on where the
- * row came from. Anything without a rankable `Place` is dropped here rather than
- * refused on tap: a row that cannot become an origin should never have been on
- * screen.
+ * Rows arrive already converted — each carries a ready `Place`, or a `link` that
+ * `linkRow` accepts — so committing is `choosePlace(rows[i].place)` or opening
+ * the link, with no second lookup.
+ * Anything without a rankable `Place` or a valid link is dropped here rather than
+ * refused on tap: a row that cannot become an origin or open a page should never
+ * have been on screen.
  *
  * **Search results and nothing else.** This used to fill `idle`, `short` and
  * `offline` with the Recent list, which is why `#results` carried the wrong
@@ -1179,10 +1224,11 @@ export function originsState({ origin, recents, geolocationSupported }) {
  * caller sends the digits the server can resolve rather than the prefix a
  * Singaporean naturally types.
  *
- * @param {{value?: unknown, results?: Array<{place?: Place | null}> | null,
+ * @param {{value?: unknown, results?: Array<{place?: Place | null, link?: unknown}> | null,
  *   status?: 'idle' | 'searching' | 'ok' | 'offline'}} input
  * @returns {{state: 'idle' | 'short' | 'searching' | 'results' | 'empty' | 'offline',
- *   query: string, shouldSearch: boolean, rows: Array<{place: Place}>,
+ *   query: string, shouldSearch: boolean,
+ *   rows: Array<{place?: Place | null, link?: unknown}>,
  *   heading: string, note: string, busy: boolean, expanded: boolean,
  *   showClear: boolean}}
  */
@@ -1194,7 +1240,9 @@ export function finderState({ value, results, status }) {
   const query = postalMatch ? postalMatch[1] : typed;
 
   const resultRows = (Array.isArray(results) ? results : []).filter(
-    (row) => row?.place && isUsableCoord(row.place.lat, row.place.lon),
+    (row) =>
+      (row?.place && isUsableCoord(row.place.lat, row.place.lon)) ||
+      (row?.link && linkRow(row.link)),
   );
 
   const base = { query, shouldSearch: query.length >= 2, showClear: typed.length > 0 };
@@ -1224,7 +1272,7 @@ export function finderState({ value, results, status }) {
  *
  * @param {{query: string, shouldSearch: boolean, showClear: boolean}} base
  * @param {string} state
- * @param {Array<{place: Place}>} rows
+ * @param {Array<{place?: Place | null, link?: unknown}>} rows
  * @param {string} heading
  * @param {string} note
  * @param {boolean} [busy]

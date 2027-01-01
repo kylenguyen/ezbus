@@ -1057,7 +1057,7 @@ describe('commitDecision', () => {
       action: 'note',
       message: panel.note,
     });
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
   });
 });
 
@@ -1425,7 +1425,7 @@ describe('finderState', () => {
     assert.equal(panel.state, 'short');
     assert.deepEqual(panel.rows, []);
     assert.equal(panel.heading, '');
-    assert.equal(panel.note, 'Keep typing — 2 letters, or a 6-digit postal code.');
+    assert.equal(panel.note, 'Keep typing — 2 letters, a 6-digit postal code, or "bus 8".');
     assert.equal(panel.busy, false);
     assert.equal(panel.expanded, false);
     assert.equal(panel.showClear, true);
@@ -1475,7 +1475,7 @@ describe('finderState', () => {
     assert.equal(panel.state, 'empty');
     assert.equal(panel.rows.length, 0);
     assert.equal(panel.heading, '');
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
     assert.equal(panel.busy, false);
     assert.equal(panel.expanded, false);
   });
@@ -1589,7 +1589,7 @@ describe('finderState', () => {
       status: 'ok',
       recents: [],
     });
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
   });
 });
 
@@ -2561,5 +2561,109 @@ describe('backLink', () => {
     const fallback = { label: 'See buses near you', href: '/', back: false };
     assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/123')), fallback);
     assert.deepEqual(origin.backLink(input('https://ezbus.sg/bus/1234567')), fallback);
+  });
+});
+
+describe('finder links', () => {
+  const BUS_LINK = { kind: 'bus', serviceNo: '157', summary: 'A → B' };
+  const STOP_LINK = {
+    kind: 'stop',
+    code: '52008',
+    description: 'Toa Payoh Int',
+    roadName: 'Lor 6 Toa Payoh',
+  };
+  const NO_MATCH = 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).';
+
+  it('words a bus and a stop link', () => {
+    assert.deepEqual(origin.linkRow(BUS_LINK), {
+      href: '/bus/157',
+      primary: 'Bus 157',
+      secondary: 'A → B',
+    });
+    assert.deepEqual(origin.linkRow(STOP_LINK), {
+      href: '/stop/52008',
+      primary: 'Toa Payoh Int',
+      secondary: 'Stop 52008 · Lor 6 Toa Payoh',
+    });
+    assert.equal(origin.linkRow({ kind: 'bus' }), null);
+  });
+
+  it('keeps links in the list', () => {
+    const link = { link: BUS_LINK };
+    const place = { place: PLACE_A };
+    const panel = origin.finderState({
+      value: '157',
+      results: [link, { link: { kind: 'bus' } }, place],
+      status: 'ok',
+    });
+    assert.equal(panel.rows.length, 2);
+    assert.deepEqual(panel.rows, [link, place]);
+  });
+
+  it('Enter opens the bus that was typed', () => {
+    assert.deepEqual(
+      origin.commitDecision({
+        value: '157',
+        rows: [{ link: BUS_LINK }, { place: PLACE_A }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 0 },
+    );
+  });
+
+  it('Enter opens the only stop that matches', () => {
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh int',
+        rows: [{ link: STOP_LINK }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 0 },
+    );
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh int',
+        rows: [{ link: STOP_LINK }, { place: PLACE_A }, { place: PLACE_B }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'wait' },
+    );
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh',
+        rows: [
+          { link: STOP_LINK },
+          { link: { ...STOP_LINK, code: '52009', description: 'Toa Payoh Stn' } },
+        ],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'wait' },
+    );
+  });
+
+  it('digits still mean codes', () => {
+    const stop = { ...PLACE_STOP, code: '52021', label: 'Stop 52021', name: 'Stop 52021' };
+    assert.deepEqual(
+      origin.commitDecision({
+        value: '52021',
+        rows: [{ link: BUS_LINK }, { place: stop }, { link: STOP_LINK }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 1 },
+    );
+  });
+
+  it('says what to try when nothing matches', () => {
+    const panel = origin.finderState({ value: 'zzzz', results: [], status: 'ok' });
+    assert.equal(panel.note, NO_MATCH);
+    assert.deepEqual(
+      origin.commitDecision({ value: 'zzzz', rows: [], status: 'ok', activeIndex: -1 }),
+      { action: 'note', message: NO_MATCH },
+    );
   });
 });
