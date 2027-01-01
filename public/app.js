@@ -641,7 +641,7 @@ function foldRow(pinnedStops, open) {
   const { label, action } = foldRowCopy(pinnedStops.length, nearest, open);
   return `
       <button class="pin-fold" type="button" data-fold aria-expanded="${open}">
-        <span class="pin-fold-star" aria-hidden="true">★</span>
+        <span class="pin-fold-star ic ic-star" aria-hidden="true"></span>
         <span class="pin-fold-label">${escape(label)}</span>
         <span class="pin-fold-action">${escape(action)}</span>
       </button>`;
@@ -696,7 +696,9 @@ function renderShells() {
                   aria-pressed="${stop.pinned}"
                   aria-label="${stop.pinned ? 'Unpin' : 'Pin'} ${escape(stop.description)}"
                   title="${stop.pinned ? 'Unpin this stop' : 'Keep this stop at the top'}">${
-                    stop.pinned ? '★' : '☆'
+                    stop.pinned
+                      ? '<span class="ic ic-star" aria-hidden="true"></span>'
+                      : '<span class="ic ic-star-line" aria-hidden="true"></span>'
                   }</button>
         </div>
         <div class="card-body"></div>
@@ -1088,7 +1090,7 @@ function renderOrigins() {
       // the row's own button: a button cannot contain a button. The `<li>` is the flex
       // line that puts it on the right of the row rather than under it.
       const update = row.showUpdate
-        ? `<button type="button" class="ghost origin-update" data-update="1">↻ Refresh location</button>`
+        ? `<button type="button" class="ghost origin-update" data-update="1">Refresh location</button>`
         : '';
       return `
         <li>

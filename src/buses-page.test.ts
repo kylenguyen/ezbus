@@ -51,9 +51,17 @@ describe('buildBusesIndex', () => {
   });
 
   it('summarises a loop by its turn, and falls back to the origin without one', () => {
-    assert.ok(html.includes('<span class="nb-name">⟲ Loop at Opp Blk 101</span>'));
+    assert.ok(
+      html.includes(
+        '<span class="nb-name"><span class="ic ic-loop" aria-hidden="true"></span> Loop at Opp Blk 101</span>',
+      ),
+    );
     const bare = buildBusesIndex([row({ serviceNo: '52', loop: true, loopDesc: '', origin: 'Blk 101' })]);
-    assert.ok(bare.includes('<span class="nb-name">⟲ Loop at Blk 101</span>'));
+    assert.ok(
+      bare.includes(
+        '<span class="nb-name"><span class="ic ic-loop" aria-hidden="true"></span> Loop at Blk 101</span>',
+      ),
+    );
   });
 
   it('trails the operator by its short public name, and omits the span when the feed gave none', () => {

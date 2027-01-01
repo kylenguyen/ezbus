@@ -118,6 +118,25 @@
   display: none !important;
 }
 
+/* One drawn set, coloured by currentColor so it takes the palette in both schemes. */
+.ic {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.18em;
+  background: currentColor;
+  -webkit-mask: var(--ic) center / contain no-repeat;
+  mask: var(--ic) center / contain no-repeat;
+}
+.ic-star { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z'/%3E%3C/svg%3E"); }
+.ic-star-line { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z'/%3E%3C/svg%3E"); }
+.ic-pin { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E"); }
+.ic-search { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E"); }
+.ic-clock { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7v5.2l3.2 2'/%3E%3C/svg%3E"); }
+.ic-swap { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h15M15.5 5L19 8.5 15.5 12M20 15.5H5M8.5 12L5 15.5 8.5 19'/%3E%3C/svg%3E"); }
+.ic-loop { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12a7 7 0 1 0 2.2-5.1M4.5 4v4h4'/%3E%3C/svg%3E"); }
+
 html {
   -webkit-text-size-adjust: 100%; /* iOS landscape must not inflate the numbers */
   text-size-adjust: 100%;
@@ -418,12 +437,8 @@ dialog#intro.intro-inflow {
   margin: 1rem auto;
 }
 
-/* The card carries three decorative glyphs — 🚍 on the band, 📍 and 🔎 on the
-   doors. All three are `aria-hidden`, none is the only thing saying what it sits
-   beside, and none is below 1rem, because at 0.75rem an emoji is a smudge. They
-   render differently across Android and iOS; if one looks muddy on a real phone,
-   the fallback is this file's existing text-glyph idiom (★ ▾ ↻ ×) with the U+FE0E
-   selector. */
+/* The doors carry the drawn pin and search icons from the `.ic` set. Both are
+   `aria-hidden`, and neither is the only thing saying what it sits beside. */
 
 /* The same eyebrow treatment `.origins-head` gives a list heading: `Example`
    labels the same kind of thing. */
@@ -1331,6 +1346,7 @@ input[type='search']::-webkit-search-cancel-button {
   display: grid;
   grid-template-columns: var(--col-service) 1.4fr 1fr 1fr;
   gap: var(--col-gap);
+  row-gap: 0;
   padding: 0.5rem 0.8rem;
 }
 
@@ -1621,6 +1637,37 @@ input[type='search']::-webkit-search-cancel-button {
   vertical-align: super;
 }
 
+.service-to {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.times-old {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.sched-key {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.eta.too-soon .eta-value,
+.eta.too-soon .eta-load {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 .load-sea {
   color: var(--seats);
 }
@@ -1753,7 +1800,7 @@ input[type='search']::-webkit-search-cancel-button {
   }
 
   .services-head > span:last-child,
-  .service > .eta:last-child {
+  .service > .eta:nth-child(4) {
     display: none;
   }
 }

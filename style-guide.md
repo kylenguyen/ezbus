@@ -166,6 +166,13 @@ follows the head's line count — two bars on the board, three on the stop page 
 where the code still leads. The bars are filled with `--border` rather than
 `--surface-2` because the head *is* `--surface-2` and same-on-same is invisible.
 
+## Icons
+
+One drawn set lives in [public/styles.css](public/styles.css): `.ic` with one
+`.ic-<name>` rule per glyph, each an SVG used as a CSS mask. Icons are coloured by the
+text around them through `currentColor`, marked `aria-hidden="true"`, and are never an
+emoji or a font symbol. Arrows inside sentences (`←`, `→`, `✓`) stay text.
+
 ## Motion
 
 Sparing, and every piece of it means something.

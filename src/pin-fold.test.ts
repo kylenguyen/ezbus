@@ -238,7 +238,7 @@ describe('pinned fold — the row’s look', () => {
   });
 
   it('marks the row with the pin’s own accent star', () => {
-    assert.ok(appSource.includes('<span class="pin-fold-star" aria-hidden="true">★</span>'));
+    assert.ok(appSource.includes('<span class="pin-fold-star ic ic-star" aria-hidden="true"></span>'));
     assert.match(
       cssSource,
       /\.pin-fold-star \{[^}]*color: var\(--accent\);[^}]*\}/,
