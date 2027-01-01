@@ -732,7 +732,7 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `npm run build; node --test dist/styles.test.js dist/board-head.test.js dist/pin-fold.test.js dist/icons.test.js` → expect: exit 0, `fail 0`, with the five names above.
-  3. `grep -cE "font-size: *[0-9.]+(rem|em|px)" public/styles.css` → expect: prints `0`.
+  3. `grep -cE "font-size: *[0-9.]+(rem|em|px)" public/styles.css` → expect: exit 1, prints `0`.
 - gate:
   1. Follow `docs/design-improvements/e2e.md` sections Start, Browser and Text sizes, then `node look.mjs` → expect: 14 lines, each with at most 6 sizes, none below 11.0, `"blue":0` and `"overflow":false`.
   2. Manual: open `/` at 320 px and at 1440 px with stops 52021 and 52008 pinned. Nothing overlaps or is cut off, and no card has more than one row's height of empty space.
