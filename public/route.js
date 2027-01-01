@@ -226,11 +226,13 @@ function indexOfStop(stops, stop) {
 
 /**
  * Walking distance from the board's saved origin to a stop, or null with no
- * coordinate in hand. Display only — every ≤/> decision against the 2 km guard
- * is route-logic.js's, made inside resolveAnchor and translateAnchor.
+ * coordinate in hand. A fix with no origin record counts as the rider's
+ * position, as on the home page. Display only — every ≤/> decision against the
+ * 2 km guard is route-logic.js's, made inside resolveAnchor and translateAnchor.
  */
 function userDistanceM(stop) {
-  const coord = originCoord(readOriginRecord(readRaw(ORIGIN_KEY)), readFix());
+  const origin = readOriginRecord(readRaw(ORIGIN_KEY)) ?? { mode: 'gps' };
+  const coord = originCoord(origin, readFix());
   if (!coord || !isUsableCoord(coord.lat, coord.lon)) return null;
   if (!stop || !isUsableCoord(stop.lat, stop.lon)) return null;
   return Math.round(haversineM(coord.lat, coord.lon, stop.lat, stop.lon));

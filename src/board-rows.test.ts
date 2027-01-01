@@ -48,6 +48,18 @@ describe('board rows — whole-row targets', () => {
       /data-more="\$\{CSS\.escape\(code\)\}"/,
       'focus must go back to the redrawn button for the same code',
     );
-    assert.match(handler, /\.focus\(\)/, 'the redrawn fold button must keep focus');
+    assert.match(handler, /\.focus\(/, 'the redrawn fold button must keep focus');
+  });
+
+  it('opening a long stop does not scroll past its buses', () => {
+    const from = appSource.indexOf("el.board.addEventListener('click'");
+    assert.notEqual(from, -1, 'the board click delegation must exist');
+    const handler = appSource.slice(from, appSource.indexOf('\n});\n', from));
+
+    assert.match(
+      handler,
+      /\[data-more\][\s\S]*\.focus\(\{ preventScroll: true \}\)/,
+      'the opened card must focus its redrawn button without scrolling past the new rows',
+    );
   });
 });

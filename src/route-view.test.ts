@@ -35,4 +35,11 @@ describe('route page view', () => {
     assert.ok(head.includes('document.activeElement'));
     assert.ok(head.includes('preventScroll: true'));
   });
+
+  it('measures the walk from a saved fix alone', () => {
+    assert.ok(
+      fn('userDistanceM').includes("?? { mode: 'gps' }"),
+      'a fix with no origin record must count as the rider’s position',
+    );
+  });
 });

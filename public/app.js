@@ -1998,10 +1998,16 @@ el.board.addEventListener('click', (event) => {
   const more = event.target.closest('[data-more]');
   if (more) {
     const code = more.dataset.more;
-    if (openServices.has(code)) openServices.delete(code);
-    else openServices.add(code);
+    const opened = !openServices.has(code);
+    if (opened) openServices.add(code);
+    else openServices.delete(code);
     render();
-    el.board.querySelector(`[data-more="${CSS.escape(code)}"]`)?.focus();
+    const redrawn = el.board.querySelector(`[data-more="${CSS.escape(code)}"]`);
+    // Opened, the redrawn button sits below the new rows, so a default focus
+    // scroll would carry the rider past the buses just unfolded. Closed, the
+    // rider is below the card and needs it brought back into view.
+    if (opened) redrawn?.focus({ preventScroll: true });
+    else redrawn?.focus();
   }
 });
 
