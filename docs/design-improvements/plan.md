@@ -173,7 +173,7 @@ Out of scope:
   - "maps a stop that never loaded to null": a stub answering 500 for stop `10002`, which no other case loads, gives `null`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/cache.test.js dist/arrivals.test.js` → expect: exit 0, `fail 0`, with the five names above.
+  2. `npm run build; node --test dist/cache.test.js dist/arrivals.test.js` → expect: exit 0, `fail 0`, with the five names above.
   3. `(PORT=18101 node dist/index.js >/dev/null 2>&1 & p=$!; sleep 2; curl -s 'localhost:18101/api/arrivals?stops=10001' | grep -o '"ageMs":[0-9]*'; kill $p)` → expect: prints one line, `"ageMs":` and a number under 1000.
 - out_of_scope: TTL values, backoff and breaker behaviour, and anything under `public/`.
 
@@ -207,7 +207,7 @@ Out of scope:
   - "reads the next bus's destination code": a stubbed feed with `NextBus.DestinationCode: ' 66001 '` gives `destinationCode: '66001'`; without the field gives null.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/service-facts.test.js dist/lta.arrivals.test.js` → expect: exit 0, `fail 0`, with the eight names above.
+  2. `npm run build; node --test dist/service-facts.test.js dist/lta.arrivals.test.js` → expect: exit 0, `fail 0`, with the eight names above.
   3. `(PORT=18102 node dist/index.js >/dev/null 2>&1 & p=$!; sleep 2; curl -s 'localhost:18102/api/arrivals?stops=10001' | grep -o '"towards":"[^"]*"' | head -1; curl -s 'localhost:18102/api/arrivals?stops=10001' | grep -c destinationCode || true; kill $p)` → expect: prints `"towards":"Loop at Opp Blk 101"`, then `0`.
 - out_of_scope: anything under `public/`, and the `/api/stop` and `/api/route` responses.
 
@@ -237,7 +237,7 @@ Out of scope:
   - "puts the bus first": a query matching a bus and a stop lists the bus link first.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/finder-links.test.js` → expect: exit 0, `fail 0`, with the seven names above.
+  2. `npm run build; node --test dist/finder-links.test.js` → expect: exit 0, `fail 0`, with the seven names above.
   3. `(PORT=18103 node dist/index.js >/dev/null 2>&1 & p=$!; sleep 4; curl -s 'localhost:18103/api/places?q=bus%2074' | grep -o '"links":\[.*'; curl -s 'localhost:18103/api/places?q=310145' | grep -o '"links":.*'; kill $p)` → expect: a `links` list with `"kind":"bus","serviceNo":"74"`, then `"links":[]}`.
 - out_of_scope: the finder's client side (T14), and `src/places.ts`.
 
@@ -273,7 +273,7 @@ Out of scope:
   - "escapes the destination": `serviceTo('to <b>')` contains `to &lt;b&gt;`; `serviceTo(null)` is `''`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/origin.test.js dist/arrival-cells.test.js` → expect: exit 0, `fail 0`, with the twelve names above.
+  2. `npm run build; node --test dist/origin.test.js dist/arrival-cells.test.js` → expect: exit 0, `fail 0`, with the twelve names above.
 - out_of_scope: `public/app.js`, `public/stop.js` and `public/route.js`; existing tests other than adding to `src/origin.test.ts`.
 
 ### T5: Know public holidays and the next first bus
@@ -304,7 +304,7 @@ Out of scope:
   - "explains the holiday timetable": 1 January 2027 gives `Public holiday (New Year's Day): buses follow Sunday times.`; 4 January 2027 gives `''`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/stop-logic.test.js` → expect: exit 0, `fail 0`, with the eight names above.
+  2. `npm run build; node --test dist/stop-logic.test.js` → expect: exit 0, `fail 0`, with the eight names above.
 - out_of_scope: `public/stop.js`, the server's timetable in `src/stop-page.ts`, and existing tests.
 
 ### T6: Draw icons from one set on the board and bus list
@@ -334,7 +334,7 @@ Out of scope:
   - "the third time is hidden by position on narrow phones": `public/styles.css` contains `.service > .eta:nth-child(4)` and not `.service > .eta:last-child`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/icons.test.js dist/buses-page.test.js dist/pin-fold.test.js dist/board-head.test.js` → expect: exit 0, `fail 0`, with the four names above.
+  2. `npm run build; node --test dist/icons.test.js dist/buses-page.test.js dist/pin-fold.test.js dist/board-head.test.js` → expect: exit 0, `fail 0`, with the four names above.
 - out_of_scope: the stop page (T8) and route page (T9) symbols, and text sizes (T16).
 
 ### T7: Show destinations and old times on the board
@@ -369,7 +369,7 @@ Out of scope:
   - "names the first bus at an empty stop": `renderServices` calls `noBusesMessage(`, and `public/app.js` no longer contains `No buses at this hour`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/board-card.test.js dist/pin-fold.test.js dist/board-head.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
+  2. `npm run build; node --test dist/board-card.test.js dist/pin-fold.test.js dist/board-head.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with stops 52021 and 52008 pinned at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - acceptance:
@@ -413,7 +413,7 @@ Out of scope:
   - "keeps the rows when nothing is running": `arrivalsBody` calls `noBusesMessage(` and `public/stop.js` no longer contains `No buses at this hour`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/stop-view.test.js dist/stop-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the seven names above.
+  2. `npm run build; node --test dist/stop-view.test.js dist/stop-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the seven names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/stop/52021`, `/stop/52008` and `/stop/00000` at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the loading placeholder's size and the tip's position (T15), the back link (T13), and the server's timetable table.
@@ -450,7 +450,7 @@ Out of scope:
   - "draws no bus from old times": in `renderWindow`, the placement depends on the notice being empty.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/route-logic.test.js dist/route-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
+  2. `npm run build; node --test dist/route-logic.test.js dist/route-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/bus/139` and `/bus/139?stop=50011` at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: direction choice, wording of the chips, road headings and the order of the approach minutes (T10). `inferBusSegment` stays as it is.
@@ -490,7 +490,7 @@ Out of scope:
   - "keeps focus on the direction buttons": `renderHead` contains `document.activeElement` and `preventScroll: true`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/route-logic.test.js dist/route-view.test.js dist/route-page.test.js` → expect: exit 0, `fail 0`, with the eleven names above.
+  2. `npm run build; node --test dist/route-logic.test.js dist/route-view.test.js dist/route-page.test.js` → expect: exit 0, `fail 0`, with the eleven names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/bus/139` and `/bus/139?stop=50011`, before and after changing direction at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: `inferBusSegment` and `busMarkPlacement`, the server's stop lists, and existing tests.
@@ -531,7 +531,7 @@ Out of scope:
   - "reloads once a fix replaces a pins-only board": the condition after `getPosition()` in `locate` includes `!located`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/origin.test.js dist/board-start.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the eight names above.
+  2. `npm run build; node --test dist/origin.test.js dist/board-start.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the eight names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with a stop pinned and location refused, and `/` with nothing pinned at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the welcome dialog, the finder, and any new storage key.
@@ -577,7 +577,7 @@ Out of scope:
   - "the fold button keeps its focus": the board's click listener handles `[data-more]` and calls `.focus()` on the redrawn button.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/origin.test.js dist/board-rows.test.js dist/pin-fold.test.js dist/board-head.test.js` → expect: exit 0, `fail 0`, with the six names above.
+  2. `npm run build; node --test dist/origin.test.js dist/board-rows.test.js dist/pin-fold.test.js dist/board-head.test.js` → expect: exit 0, `fail 0`, with the six names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with stops 52021 and 52008 pinned, folded and unfolded at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the back link's words (T13); choosing which buses show first (idea I2).
@@ -605,7 +605,7 @@ Out of scope:
   - "goes back through the browser's history": `public/stop.js` and `public/route.js` contain `history.back()` after a check of `history.length > 1`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/origin.test.js dist/back-link.test.js dist/route-page.test.js dist/stop-page.test.js dist/buses-page.test.js` → expect: exit 0, `fail 0`, with the five names above.
+  2. `npm run build; node --test dist/origin.test.js dist/back-link.test.js dist/route-page.test.js dist/stop-page.test.js dist/buses-page.test.js` → expect: exit 0, `fail 0`, with the five names above.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/stop/52021`, `/bus/139` and `/buses`, opened directly and from the board at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the wordmark link, and the "Open the live board" link on route pages.
@@ -639,7 +639,7 @@ Out of scope:
   - "says what to try when nothing matches": `finderState` and `commitDecision` both give the `NO_MATCH_NOTE` above.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/origin.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the six names above.
+  2. `npm run build; node --test dist/origin.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the six names above.
   3. `grep -c "location.href" public/app.js` → expect: prints `1`.
 - gate:
   1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with the address search open and `157`, `toa payoh int` and `zzzz` typed at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
@@ -686,7 +686,7 @@ Out of scope:
   - "puts the tip under the arrivals": in `public/stop.html`, `id="coach"` comes after `id="sp-arrivals"`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/stop-page.test.js` → expect: exit 0, `fail 0`, with the five names above.
+  2. `npm run build; node --test dist/stop-page.test.js` → expect: exit 0, `fail 0`, with the five names above.
   3. `(PORT=18115 node dist/index.js >/dev/null 2>&1 & p=$!; sleep 2; curl -s localhost:18115/stop/10001 | grep -o 'class="sk-row"' | wc -l; kill $p)` → expect: prints `3`.
 - gate:
   1. Follow `docs/design-improvements/e2e.md` sections Start, Browser and Layout shift, then `node shift.mjs` → expect: 12 lines, every number 0.100 or less.
@@ -731,7 +731,7 @@ Out of scope:
   - "cards on wide screens are packed": the 40rem block sets `grid-auto-rows: 8px`, and `public/app.js` has `packCards` called from `render`.
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
-  2. `node --test dist/styles.test.js dist/board-head.test.js dist/pin-fold.test.js dist/icons.test.js` → expect: exit 0, `fail 0`, with the five names above.
+  2. `npm run build; node --test dist/styles.test.js dist/board-head.test.js dist/pin-fold.test.js dist/icons.test.js` → expect: exit 0, `fail 0`, with the five names above.
   3. `grep -cE "font-size: *[0-9.]+(rem|em|px)" public/styles.css` → expect: prints `0`.
 - gate:
   1. Follow `docs/design-improvements/e2e.md` sections Start, Browser and Text sizes, then `node look.mjs` → expect: 14 lines, each with at most 6 sizes, none below 11.0, `"blue":0` and `"overflow":false`.
