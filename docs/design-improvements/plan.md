@@ -56,7 +56,7 @@ Out of scope:
 | A1.4 An empty stop says when the next bus starts | T2, T5, T7, T8 | J2 |
 | A1.5 A public holiday shows the timetable followed that day | T5, T8 | J2 |
 | A2.1 Every bus shows where it is headed | T2, T4, T7, T8 | J1 |
-| A2.2 "Use my location" does not silently change direction | T10 | J3 |
+| A2.2 "Use my location" does not silently change direction | T10, T17 | J3 |
 | A2.3 The stop after switching is where the rider boards | T10 | J3 |
 | A2.4 The stop list shows roads | T10 | J3 |
 | A2.5 Minutes before the rider's stop read in order | T10 | "never falls on the way to the boarding stop" |
@@ -67,7 +67,7 @@ Out of scope:
 | A3.5 Route and stop pages hold still | T15 | J3 |
 | A4.1 The whole row and the whole heading can be tapped | T12 | J1 |
 | A4.2 Going back returns to the same place | T12, T13 | J1 |
-| A4.3 A long stop does not bury the next ones | T12 | J1 |
+| A4.3 A long stop does not bury the next ones | T12, T17 | J1 |
 | A4.4 A failed search says what to try, and finds buses and stops | T3, T14 | J2 |
 | A4.5 Buses that leave before the walk is over are marked | T4, T7 | J2 |
 | A5.1 One short set of text sizes | T16 | J3 |
@@ -139,6 +139,7 @@ Out of scope:
 | T14 | Offer buses and stops in the address search | T3, T13 | 7 | worker |
 | T15 | Hold stop and route pages still while they load | T13 | 7 | worker |
 | T16 | Use one set of text sizes and tidy links, outlines and cards | T14, T15 | 8 | worker |
+| T17 | Show the walk after a location tap, and the buses a card unfolds | T16 | 9 | worker |
 
 ## Tasks
 
@@ -738,6 +739,28 @@ Out of scope:
   2. Manual: open `/` at 320 px and at 1440 px with stops 52021 and 52008 pinned. Nothing overlaps or is cut off, and no card has more than one row's height of empty space.
 - out_of_scope: colour values, spacing, and the share card in `tools/`.
 
+### T17: Show the walk after a location tap, and the buses a card unfolds
+- depends_on: [T16]
+- executor: worker
+- files: `public/route.js`, `src/route-view.test.ts`, `public/app.js`, `src/board-rows.test.ts`
+- context:
+  - Outcome: a rider who opens a route page first and taps "Use my location" sees how far the boarding stop is, and a rider who taps "Show all 24 buses" sees the next buses, not the end of the list.
+  - `userDistanceM` in `public/route.js` reads the board's origin record, and `originCoord(null, fix)` is null. The location tap saves the fix but writes no origin record, because choosing where the board starts belongs to the home page. `decideBoot` in `public/origin.js` already reads a saved fix with no origin record as `gps`.
+  - The `[data-more]` branch of the `el.board` click listener in `public/app.js` calls `.focus()` on the redrawn button. Opened, that button is below the new rows, so the browser scrolls past them.
+- steps:
+  1. In `userDistanceM`, use `readOriginRecord(readRaw(ORIGIN_KEY)) ?? { mode: 'gps' }` as the origin, and say in its doc comment that a fix with no origin record counts as the rider's position, as on the home page. Write nothing new to storage.
+  2. In the `[data-more]` branch, focus the redrawn button with `{ preventScroll: true }` when the tap opened the card, and with a plain scroll-into-view focus when it closed it, because closing leaves the rider below the card. Say why in a short comment.
+- test_cases:
+  - "measures the walk from a saved fix alone": `userDistanceM` in `public/route.js` contains `?? { mode: 'gps' }`.
+  - "opening a long stop does not scroll past its buses": the board's click listener passes `preventScroll` to the `[data-more]` button's `.focus(`.
+  - "the fold button keeps its focus": still passes. Its pattern `/\.focus\(\)/` may become `/\.focus\(/`.
+- verify:
+  1. `npm run build` → expect: exit 0, no errors.
+  2. `npm run build; node --test dist/route-view.test.js dist/board-rows.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the three names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser. In a fresh browser open `/bus/139` and tap `Use my location`: the panel reads `You board here · 161 m`. Then open `/` with stop 52008 pinned and tap `Show all 24 buses`: the page does not scroll. Tap `Show fewer buses`: the button is on screen.
+- out_of_scope: writing the board's origin from a route page, and the anchor ladder.
+
 ## End-to-end verification
 
 Run in the integration worktree on `feature/design-improvements` once every task is merged. Every check must pass and every journey be proven before the feature is reported done.
@@ -758,7 +781,7 @@ Branch-wide checks, besides Install, Build, Typecheck, Lint and the whole suite 
   6. On the board, go offline with `context.setOffline(true)` and wait 60 s.
 - see:
   1. `to Blk 112` at 52021 and `to Toa Payoh Int` at 52029, without opening anything. Where a time has an asterisk, `* From the timetable, not tracked live` is on the first screen.
-  2. The card shows 6 buses and a button naming 18 more; the first unpinned stop starts within 1334 px of the top of the page. After the tap all 24 are there.
+  2. The card shows 6 buses and a button naming 18 more; the first unpinned stop starts within 1334 px of the top of the page. After the tap all 24 are there, and the first of the 18 new ones is on screen where the button was.
   3. The address is `/bus/139?stop=52008`. The link reads `← Back to your stops`, and afterwards the Toa Payoh Int card is on screen.
   4. `Times are 1 min old. Trying again.` (or more minutes) is on the first screen of all three pages. Later, no bus that was due more than 2 minutes ago says `Arr`, `due` or a number.
   5. The notices go without a reload.
@@ -807,6 +830,6 @@ Branch-wide checks, besides Install, Build, Typecheck, Lint and the whole suite 
 
 ## Execution notes
 
-- T7 to T16 change pages that no test can load, so each has a gate that looks at them with the made-up feed before it lands.
+- T7 to T17 change pages that no test can load, so each has a gate that looks at them with the made-up feed before it lands.
 - The journeys need ports 8090 and 9099 free. Don't run two of them at once, because they share the feed's mode.
 - Not provable here, and for the user after merge: icons and the location prompt on a real iPhone and a real Android phone.
