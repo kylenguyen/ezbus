@@ -176,6 +176,7 @@ app.get('/api/board', async (req, res) => {
       distanceM: located ? stops.distanceFrom(stop, lat, lon) : null,
       pinned: true,
       services: null,
+      ageMs: null,
     });
   }
 
@@ -186,7 +187,7 @@ app.get('/api/board', async (req, res) => {
     for (const stop of stops.nearby(lat, lon, limit + taken.size)) {
       if (taken.has(stop.code)) continue;
       taken.add(stop.code);
-      board.push({ ...stop, pinned: false, services: null });
+      board.push({ ...stop, pinned: false, services: null, ageMs: null });
       if (++added >= limit) break;
     }
   }
@@ -202,7 +203,11 @@ app.get('/api/board', async (req, res) => {
   board.length = Math.min(board.length, MAX_STOPS);
 
   const arrivals = await arrivalsForMany(board.map((stop) => stop.code));
-  for (const stop of board) stop.services = arrivals.get(stop.code) ?? null;
+  for (const stop of board) {
+    const times = arrivals.get(stop.code) ?? null;
+    stop.services = times?.services ?? null;
+    stop.ageMs = times?.ageMs ?? null;
+  }
 
   const body: BoardResponse = {
     stops: board,
@@ -224,7 +229,10 @@ app.get('/api/arrivals', async (req, res) => {
 
   const arrivals = await arrivalsForMany(codes);
   const body: ArrivalsResponse = {
-    arrivals: codes.map((code) => ({ code, services: arrivals.get(code) ?? null })),
+    arrivals: codes.map((code) => {
+      const times = arrivals.get(code) ?? null;
+      return { code, services: times?.services ?? null, ageMs: times?.ageMs ?? null };
+    }),
     fetchedAt: new Date().toISOString(),
     mock: mockMode,
   };

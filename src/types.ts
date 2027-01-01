@@ -188,11 +188,8 @@ export interface ArrivalService {
   buses: ArrivalBus[];
 }
 
-/** One card on the board: where the stop is, and what is coming. */
-export interface BoardStop extends BusStop {
-  /** Null when the visitor has not shared a location. */
-  distanceM: number | null;
-  pinned: boolean;
+/** A stop's arrivals and how old those times are. */
+export interface StopTimes {
   /**
    * Two different absences, and the difference is load-bearing:
    * `[]` means the call succeeded and nothing is running — outside operating
@@ -201,6 +198,15 @@ export interface BoardStop extends BusStop {
    * `null` is a failure signal; backoff and the breaker must ignore `[]`.
    */
   services: ArrivalService[] | null;
+  /** Age of `services` in milliseconds when the server answered; null exactly when `services` is null. */
+  ageMs: number | null;
+}
+
+/** One card on the board: where the stop is, and what is coming. */
+export interface BoardStop extends BusStop, StopTimes {
+  /** Null when the visitor has not shared a location. */
+  distanceM: number | null;
+  pinned: boolean;
 }
 
 export interface BoardResponse {
@@ -212,7 +218,7 @@ export interface BoardResponse {
 
 export interface ArrivalsResponse {
   /** `services` splits empty from failed exactly as `BoardStop.services` does. */
-  arrivals: Array<{ code: string; services: ArrivalService[] | null }>;
+  arrivals: Array<{ code: string } & StopTimes>;
   fetchedAt: string;
   mock: boolean;
 }

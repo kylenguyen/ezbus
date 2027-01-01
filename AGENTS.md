@@ -396,13 +396,17 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 - [src/arrivals.ts](src/arrivals.ts) — per-stop arrivals, 5 at a time, one
   failed stop maps to `null` rather than failing the board. `null` is failure
   only: a stop with nothing running — DataMall returns no body at all outside
-  operating hours — maps to `[]`, and the two must stay distinguishable.
+  operating hours — maps to `[]`, and the two must stay distinguishable. Each
+  result carries `ageMs`, the age of its times when the server answered, which
+  keeps growing while the feed is down; the client uses it to say how old times
+  are.
 - [src/cache.ts](src/cache.ts) — TTL cache with in-flight de-duplication,
   stale-on-error and per-key backoff on failure (a `Backoff` from
   [src/limiter.ts](src/limiter.ts)). All three properties are load-bearing;
   read the comment before changing it. On failure the entry is re-stamped to
   expire exactly when the backoff window does, so serving stale and refusing to
-  retry are one deadline rather than two.
+  retry are one deadline rather than two, and a failed refresh keeps the time
+  the value was loaded (`loadedAt`).
 - [src/limiter.ts](src/limiter.ts) — the rate-limiting state machines, kept
   apart from their callers because they are pure state plus an injected clock.
   `Backoff` (per key, used by `cache.ts`) and `CircuitBreaker` (global, used by

@@ -151,6 +151,47 @@ describe('TtlCache', () => {
     assert.equal(await cache.fetch('10001', loader), 'value-1');
     assert.equal(calls, 1);
   });
+
+  it('reports when a value was loaded', async () => {
+    const time = clock();
+    const cache = new TtlCache<string>(15_000, time.now);
+
+    assert.equal(cache.loadedAt('10001'), null);
+    await cache.fetch('10001', async () => 'fresh');
+    assert.equal(cache.loadedAt('10001'), 1_000_000);
+  });
+
+  it('keeps the load time while serving a stale value', async () => {
+    const time = clock();
+    const cache = new TtlCache<string>(15_000, time.now);
+
+    assert.equal(await cache.fetch('10001', async () => 'fresh'), 'fresh');
+    time.advance(20_000);
+    assert.equal(
+      await cache.fetch('10001', async () => {
+        throw new Error('DataMall BusArrival returned 500');
+      }),
+      'fresh',
+    );
+    assert.equal(cache.loadedAt('10001'), 1_000_000);
+  });
+
+  it('moves the load time on the next success', async () => {
+    const time = clock();
+    const cache = new TtlCache<string>(15_000, time.now);
+
+    assert.equal(await cache.fetch('10001', async () => 'fresh'), 'fresh');
+    time.advance(20_000);
+    assert.equal(
+      await cache.fetch('10001', async () => {
+        throw new Error('DataMall BusArrival returned 500');
+      }),
+      'fresh',
+    );
+    time.advance(2_000);
+    assert.equal(await cache.fetch('10001', async () => 'recovered'), 'recovered');
+    assert.equal(cache.loadedAt('10001'), 1_022_000);
+  });
 });
 
 /** A loader that always rejects, counting how many times it was entered. */
