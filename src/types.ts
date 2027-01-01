@@ -182,24 +182,43 @@ export interface ArrivalBus {
   monitored: boolean;
 }
 
+/** What lta.ts and mock.ts produce. */
 export interface ArrivalService {
   serviceNo: string;
   operator: string;
   buses: ArrivalBus[];
+  /** DataMall `NextBus.DestinationCode`: where the next bus ends. Null when absent. */
+  destinationCode: string | null;
 }
 
-/** A stop's arrivals and how old those times are. */
+/** What the client receives. */
+export interface ServiceTimes {
+  serviceNo: string;
+  operator: string;
+  buses: ArrivalBus[];
+  /** "to Blk 112" or "Loop at Opp Blk 101"; null when unknown. Plain text: escape it. */
+  towards: string | null;
+}
+
+export interface FirstBus {
+  serviceNo: string;
+  /** HHMM */
+  time: string;
+}
+export interface FirstBuses {
+  wd: FirstBus[];
+  sat: FirstBus[];
+  sun: FirstBus[];
+}
+
+/** Shared by BoardStop and each /api/arrivals entry. */
 export interface StopTimes {
-  /**
-   * Two different absences, and the difference is load-bearing:
-   * `[]` means the call succeeded and nothing is running — outside operating
-   * hours DataMall answers with no body at all — while `null` means the call
-   * itself failed and the rest of the board stands without this stop. Only
-   * `null` is a failure signal; backoff and the breaker must ignore `[]`.
-   */
-  services: ArrivalService[] | null;
-  /** Age of `services` in milliseconds when the server answered; null exactly when `services` is null. */
+  /** [] means nothing is running; null means the call failed. */
+  services: ServiceTimes[] | null;
+  /** How old the times were when the server answered. Null only when services is null. */
   ageMs: number | null;
+  /** Sent only when services is []; null otherwise, and when the stop has no first buses. */
+  firstBuses: FirstBuses | null;
 }
 
 /** One card on the board: where the stop is, and what is coming. */

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 
-import { arrivalsForMany } from './arrivals.js';
+import { arrivalsForMany, type StopArrivals } from './arrivals.js';
 import { BUSES_LIST_TARGET, buildBusesIndex } from './buses-page.js';
 import { config, mockMode } from './config.js';
 import { upstreamStats } from './lta.js';
@@ -21,6 +21,7 @@ import {
   type RelatedRow,
 } from './route-page.js';
 import { RouteIndex, compareServiceNos, type RouteDirection, type RouteService } from './routes.js';
+import { firstBusesFor, towardsFor } from './service-facts.js';
 import { buildSitemap } from './sitemap.js';
 import {
   STOP_NEARBY_TARGET,
@@ -44,7 +45,9 @@ import type {
   RouteDirectionPayload,
   RouteEndpoint,
   RouteResponse,
+  ServiceTimes,
   StopResponse,
+  StopTimes,
 } from './types.js';
 
 /** DataMall documents BusStopCode as a 5-digit identifier. Junk is rejected
@@ -89,6 +92,33 @@ const STATIC_CACHE_CONTROL = 'no-cache';
 const stops = new StopIndex();
 const places = new PlaceIndex();
 const routes = new RouteIndex();
+
+/**
+ * A stop's times as both arrival endpoints carry them: each service names where
+ * its next bus is headed, and a stop with nothing running carries its first
+ * buses per day type.
+ */
+const stopTimes = (code: string, found: StopArrivals | null): StopTimes => {
+  if (!found) return { services: null, ageMs: null, firstBuses: null };
+
+  const services: ServiceTimes[] = found.services.map((service) => ({
+    serviceNo: service.serviceNo,
+    operator: service.operator,
+    buses: service.buses,
+    towards: towardsFor(
+      code,
+      service,
+      routes.get(service.serviceNo),
+      (stopCode) => stops.get(stopCode)?.description ?? null,
+    ),
+  }));
+
+  return {
+    services,
+    ageMs: found.ageMs,
+    firstBuses: services.length === 0 ? firstBusesFor(routes.servicesAt(code)) : null,
+  };
+};
 
 const app = express();
 app.disable('x-powered-by');
@@ -177,6 +207,7 @@ app.get('/api/board', async (req, res) => {
       pinned: true,
       services: null,
       ageMs: null,
+      firstBuses: null,
     });
   }
 
@@ -187,7 +218,7 @@ app.get('/api/board', async (req, res) => {
     for (const stop of stops.nearby(lat, lon, limit + taken.size)) {
       if (taken.has(stop.code)) continue;
       taken.add(stop.code);
-      board.push({ ...stop, pinned: false, services: null, ageMs: null });
+      board.push({ ...stop, pinned: false, services: null, ageMs: null, firstBuses: null });
       if (++added >= limit) break;
     }
   }
@@ -204,9 +235,10 @@ app.get('/api/board', async (req, res) => {
 
   const arrivals = await arrivalsForMany(board.map((stop) => stop.code));
   for (const stop of board) {
-    const times = arrivals.get(stop.code) ?? null;
-    stop.services = times?.services ?? null;
-    stop.ageMs = times?.ageMs ?? null;
+    const times = stopTimes(stop.code, arrivals.get(stop.code) ?? null);
+    stop.services = times.services;
+    stop.ageMs = times.ageMs;
+    stop.firstBuses = times.firstBuses;
   }
 
   const body: BoardResponse = {
@@ -229,10 +261,10 @@ app.get('/api/arrivals', async (req, res) => {
 
   const arrivals = await arrivalsForMany(codes);
   const body: ArrivalsResponse = {
-    arrivals: codes.map((code) => {
-      const times = arrivals.get(code) ?? null;
-      return { code, services: times?.services ?? null, ageMs: times?.ageMs ?? null };
-    }),
+    arrivals: codes.map((code) => ({
+      code,
+      ...stopTimes(code, arrivals.get(code) ?? null),
+    })),
     fetchedAt: new Date().toISOString(),
     mock: mockMode,
   };

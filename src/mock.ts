@@ -124,6 +124,7 @@ export const mockArrivals = (stopCode: string, now = new Date()): ArrivalService
       serviceNo,
       operator: OPERATORS[seed % OPERATORS.length] ?? 'SBST',
       buses,
+      destinationCode: null,
     };
   });
 };

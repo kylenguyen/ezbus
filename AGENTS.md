@@ -400,6 +400,11 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   result carries `ageMs`, the age of its times when the server answered, which
   keeps growing while the feed is down; the client uses it to say how old times
   are.
+- [src/service-facts.ts](src/service-facts.ts) — pure facts about a service at a
+  stop, shared by both arrival endpoints: what a service is headed towards
+  (`towards` prefers DataMall's own destination over the route index, with a
+  loop named by where it turns) and a stop's first buses per day type when
+  nothing is running.
 - [src/cache.ts](src/cache.ts) — TTL cache with in-flight de-duplication,
   stale-on-error and per-key backoff on failure (a `Backoff` from
   [src/limiter.ts](src/limiter.ts)). All three properties are load-bearing;

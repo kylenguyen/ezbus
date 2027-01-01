@@ -452,6 +452,7 @@ interface RawBus {
   Feature?: string;
   Type?: string;
   Monitored?: number | string;
+  DestinationCode?: string;
 }
 
 interface RawService {
@@ -496,6 +497,7 @@ export const fetchArrivals = async (stopCode: string): Promise<ArrivalService[]>
       buses: [toBus(service.NextBus), toBus(service.NextBus2), toBus(service.NextBus3)].filter(
         (bus): bus is ArrivalBus => bus !== null,
       ),
+      destinationCode: service.NextBus?.DestinationCode?.trim() || null,
     }))
     .filter((service) => service.serviceNo !== '')
     .sort((a, b) =>
