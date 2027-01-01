@@ -370,6 +370,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/board-card.test.js dist/pin-fold.test.js dist/board-head.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with stops 52021 and 52008 pinned at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - acceptance:
   - No refresh path asks for more stops than today, and `/api/board` is not called again by any of these changes.
 - out_of_scope: making rows tappable and folding long cards (T12); the boot sequence (T11).
@@ -412,6 +414,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/stop-view.test.js dist/stop-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the seven names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/stop/52021`, `/stop/52008` and `/stop/00000` at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the loading placeholder's size and the tip's position (T15), the back link (T13), and the server's timetable table.
 
 ### T9: Show old times and drawn icons on route pages
@@ -447,6 +451,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/route-logic.test.js dist/route-page.test.js dist/modulepreload.test.js` → expect: exit 0, `fail 0`, with the six names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/bus/139` and `/bus/139?stop=50011` at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: direction choice, wording of the chips, road headings and the order of the approach minutes (T10). `inferBusSegment` stays as it is.
 
 ### T10: Keep riders on the right side of the road
@@ -485,6 +491,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/route-logic.test.js dist/route-view.test.js dist/route-page.test.js` → expect: exit 0, `fail 0`, with the eleven names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/bus/139` and `/bus/139?stop=50011`, before and after changing direction at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: `inferBusSegment` and `busMarkPlacement`, the server's stop lists, and existing tests.
 
 ### T11: Show pinned stops without a location
@@ -524,6 +532,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/origin.test.js dist/board-start.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the eight names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with a stop pinned and location refused, and `/` with nothing pinned at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the welcome dialog, the finder, and any new storage key.
 
 ### T12: Make whole rows tappable and fold long stops
@@ -568,6 +578,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/origin.test.js dist/board-rows.test.js dist/pin-fold.test.js dist/board-head.test.js` → expect: exit 0, `fail 0`, with the six names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with stops 52021 and 52008 pinned, folded and unfolded at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the back link's words (T13); choosing which buses show first (idea I2).
 
 ### T13: Make the top link go back to where the rider came from
@@ -594,6 +606,8 @@ Out of scope:
 - verify:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/origin.test.js dist/back-link.test.js dist/route-page.test.js dist/stop-page.test.js dist/buses-page.test.js` → expect: exit 0, `fail 0`, with the five names above.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/stop/52021`, `/bus/139` and `/buses`, opened directly and from the board at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the wordmark link, and the "Open the live board" link on route pages.
 
 ### T14: Offer buses and stops in the address search
@@ -627,6 +641,8 @@ Out of scope:
   1. `npm run build` → expect: exit 0, no errors.
   2. `node --test dist/origin.test.js dist/pin-fold.test.js` → expect: exit 0, `fail 0`, with the six names above.
   3. `grep -c "location.href" public/app.js` → expect: prints `1`.
+- gate:
+  1. Manual: follow `docs/design-improvements/e2e.md` sections Start and Browser, then open `/` with the address search open and `157`, `toa payoh int` and `zzzz` typed at 320 and 375 px. Nothing overlaps or is cut off, there are no page errors, and the task's outcome shows.
 - out_of_scope: the server side, and the Recent list, which keeps only addresses.
 
 ### T15: Hold stop and route pages still while they load
@@ -791,6 +807,6 @@ Branch-wide checks, besides Install, Build, Typecheck, Lint and the whole suite 
 
 ## Execution notes
 
-- T7 to T16 change pages that no test can load. Besides its `verify`, look at each at 320 and 375 px with the made-up feed before landing it.
+- T7 to T16 change pages that no test can load, so each has a gate that looks at them with the made-up feed before it lands.
 - The journeys need ports 8090 and 9099 free. Don't run two of them at once, because they share the feed's mode.
 - Not provable here, and for the user after merge: icons and the location prompt on a real iPhone and a real Android phone.
