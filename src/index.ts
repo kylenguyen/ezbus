@@ -25,9 +25,11 @@ import { RouteIndex, compareServiceNos, type RouteDirection, type RouteService }
 import { firstBusesFor, towardsFor } from './service-facts.js';
 import { buildSitemap } from './sitemap.js';
 import {
+  STOP_ARRIVALS_TARGET,
   STOP_NEARBY_TARGET,
   STOP_PLATE_TARGET,
   STOP_SCHED_TARGET,
+  buildStopArrivals,
   buildStopJsonLd,
   buildStopNearby,
   buildStopPlate,
@@ -547,7 +549,7 @@ app.get('/sitemap.xml', (_req, res) => {
  * title — the generic canonical points a junk URL at the homepage, which is the
  * right call, not a placeholder. stop.html's head comment says the same thing
  * from its side — edit a tag there and its constant here in the same commit.
- * The three body-region targets follow the identical bargain and live with
+ * The four body-region targets follow the identical bargain and live with
  * their builders in stop-page.ts, where a unit test pins them to the shell.
  */
 const STOP_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'stop.html'), 'utf8');
@@ -590,13 +592,15 @@ const BUSES_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 
 /**
  * The stop page shell. Lenient about `:code` for the same reason `/bus/:service`
  * is — the client renders its own guard, and a 404 here would swap that page for
- * the browser's. When the code is a known stop, the head tags AND three body
+ * the browser's. When the code is a known stop, the head tags AND four body
  * regions are injected per-request: the plate (title block as the page h1, the
- * exact markup stop.js rebuilds on hydration), the static first/last schedule
- * (replaced by the client's interactive version), and the nearby-stops block
- * plus JSON-LD (which the client never touches). Live arrivals stay
- * client-only — never in this HTML. Anything else gets the generic shell
- * untouched. The body builders and their swap anchors live in stop-page.ts.
+ * exact markup stop.js rebuilds on hydration), the arrivals placeholders (one
+ * per service, sized like the rows that replace them), the static first/last
+ * schedule (replaced by the client's interactive version), and the
+ * nearby-stops block plus JSON-LD (which the client never touches). Live
+ * arrivals stay client-only — never in this HTML. Anything else gets the
+ * generic shell untouched. The body builders and their swap anchors live in
+ * stop-page.ts.
  */
 app.get('/stop/:code', (req, res) => {
   const raw = typeof req.params.code === 'string' ? req.params.code : '';
@@ -636,6 +640,7 @@ app.get('/stop/:code', (req, res) => {
         `<link rel="canonical" href="https://ezbus.sg/stop/${stop.code}" />`,
       )
       .replace(STOP_PLATE_TARGET, buildStopPlate(stop, stops.oppositeOf(stop.code)))
+      .replace(STOP_ARRIVALS_TARGET, buildStopArrivals(routes.servicesAt(stop.code).length))
       .replace(STOP_SCHED_TARGET, buildStopSched(routes.servicesAt(stop.code)))
       .replace(STOP_NEARBY_TARGET, buildStopNearby(nearby) + buildStopJsonLd(stop));
   }

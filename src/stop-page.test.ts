@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
+  STOP_ARRIVALS_TARGET,
   STOP_NEARBY_TARGET,
   STOP_PLATE_TARGET,
   STOP_SCHED_TARGET,
+  buildStopArrivals,
   buildStopJsonLd,
   buildStopNearby,
   buildStopPlate,
@@ -94,6 +96,32 @@ describe('buildStopPlate', () => {
     assert.ok(html.includes('ic ic-swap'));
     assert.ok(!html.includes('☆'));
     assert.ok(!html.includes('⇄'));
+  });
+});
+
+describe('buildStopArrivals', () => {
+  it('writes one placeholder row per service', () => {
+    const html = buildStopArrivals(3);
+    assert.equal((html.match(/class="sk-row"/g) ?? []).length, 3);
+    for (const head of ['Bus', 'Next', 'Then', 'After']) {
+      assert.ok(html.includes(`<span>${head}</span>`), `missing column head ${head}`);
+    }
+  });
+
+  it('holds room for a sentence at a stop with no service', () => {
+    const html = buildStopArrivals(0);
+    assert.ok(html.includes('Checking for buses…'));
+    assert.ok(!html.includes('sk-row'));
+  });
+
+  it('keeps the page readable without scripts', () => {
+    for (const html of [STOP_ARRIVALS_TARGET, buildStopArrivals(3), buildStopArrivals(0)]) {
+      assert.ok(
+        html.includes(
+          '<noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>',
+        ),
+      );
+    }
   });
 });
 
@@ -208,8 +236,16 @@ describe('shell pairing', () => {
   // but this catches first and names.
   it('every swap target appears verbatim, exactly once, in public/stop.html', () => {
     const shell = readFileSync(new URL('../public/stop.html', import.meta.url), 'utf8');
-    for (const target of [STOP_PLATE_TARGET, STOP_SCHED_TARGET, STOP_NEARBY_TARGET]) {
+    for (const target of [STOP_PLATE_TARGET, STOP_ARRIVALS_TARGET, STOP_SCHED_TARGET, STOP_NEARBY_TARGET]) {
       assert.equal(shell.split(target).length, 2, `target missing or duplicated: ${target.slice(0, 60)}…`);
     }
+  });
+
+  it('puts the tip under the arrivals', () => {
+    const shell = readFileSync(new URL('../public/stop.html', import.meta.url), 'utf8');
+    const arrivals = shell.indexOf('id="sp-arrivals"');
+    const coach = shell.indexOf('id="coach"');
+    assert.ok(arrivals >= 0 && coach >= 0);
+    assert.ok(coach > arrivals, 'the tip must come after #sp-arrivals');
   });
 });

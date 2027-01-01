@@ -11,7 +11,7 @@ import type { BusStop, NearbyStop, StopService } from './types.js';
  * out — so the tests can feed fixtures without the server, the same bargain
  * `buildRoutes` strikes in routes.ts.
  *
- * The three *_TARGET constants are the body-region swap anchors, verbatim from
+ * The four *_TARGET constants are the body-region swap anchors, verbatim from
  * public/stop.html — the same exact-string whole-region pattern as the head-tag
  * constants in index.ts: the shell served unreplaced (unknown code, or
  * /stop.html via express.static) is already valid, sensibly generic HTML. Edit
@@ -38,6 +38,11 @@ export const hasUsableCoord = (stop: Pick<BusStop, 'lat' | 'lon'>): boolean =>
 /** The plate's skeleton — today's wait state, kept for unknown codes. */
 export const STOP_PLATE_TARGET =
   '<div id="sp-plate"><div class="card sp-plate skeleton" aria-hidden="true"><div class="card-head"><div class="card-title"><span class="sk sk-code"></span><span class="sk sk-name"></span><span class="sk sk-sub"></span></div></div></div></div>';
+
+/** The arrivals wait state — placeholders only, one row for an unknown code;
+ *  known stops swap it for one row per service. */
+export const STOP_ARRIVALS_TARGET =
+  '<section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><p class="rt-sec">Next buses</p><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>';
 
 /** Empty in the shell, exactly as the client expects to find it. */
 export const STOP_SCHED_TARGET = '<section id="sp-sched" aria-label="Today at this stop"></section>';
@@ -103,6 +108,34 @@ export const buildStopPlate = (
     `</div>` +
     `<div class="sp-acts"><button type="button" class="sp-act" data-act="share">Share</button>${flip}</div>` +
     `</div></div>`
+  );
+};
+
+// --- the arrivals placeholders --------------------------------------------------
+
+/**
+ * The arrivals section's loading state: one skeleton row per service calling
+ * at this stop, so the section already stands at the height of the timings
+ * that replace it. A stop with no services gets a sentence instead, holding
+ * room for the answer to come.
+ *
+ * @param count The number of services calling at this stop.
+ * @returns The arrivals section HTML with placeholder rows.
+ */
+export const buildStopArrivals = (count: number): string => {
+  const card =
+    count === 0
+      ? '<div class="card"><p class="card-msg">Checking for buses…</p></div>'
+      : '<div class="card skeleton" aria-hidden="true">' +
+        '<div class="services-head"><span>Bus</span><span>Next</span><span>Then</span><span>After</span></div>' +
+        '<div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>'.repeat(count) +
+        '</div>';
+  return (
+    '<section id="sp-arrivals" aria-label="Next buses at this stop">' +
+    '<noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>' +
+    '<p class="rt-sec">Next buses</p>' +
+    card +
+    '</section>'
   );
 };
 

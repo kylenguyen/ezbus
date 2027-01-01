@@ -74,14 +74,15 @@
     <main class="stop-main">
       <p class="back"><a href="/">See buses near you</a></p>
 
-      <!-- Server-swapped body regions. The three single-line blocks below —
-           #sp-plate, #sp-sched and #sp-nearby — are replacement targets exactly
-           like the head tags above: /stop/:code swaps each whole block, by
-           exact string match against the *_TARGET constants in
-           src/stop-page.ts, for the stop's static plate, schedule and
-           neighbours when the code is known. Served unreplaced this is today's
-           generic wait state. Keep each block on one line, and edit a block and
-           its constant in the same commit, or the injection silently stops. -->
+      <!-- Server-swapped body regions. The four single-line blocks below —
+           #sp-plate, #sp-arrivals, #sp-sched and #sp-nearby — are replacement
+           targets exactly like the head tags above: /stop/:code swaps each whole
+           block, by exact string match against the *_TARGET constants in
+           src/stop-page.ts, for the stop's static plate, arrival placeholders,
+           schedule and neighbours when the code is known. Served unreplaced this
+           is today's generic wait state. Keep each block on one line, and edit a
+           block and its constant in the same commit, or the injection silently
+           stops. -->
 
       <!-- The flag plate: code, name, road, distance, pin, share, opposite.
            For a known stop the server renders the real plate (title block as
@@ -90,31 +91,24 @@
       <div id="sp-plate"><div class="card sp-plate skeleton" aria-hidden="true"><div class="card-head"><div class="card-title"><span class="sk sk-code"></span><span class="sk sk-name"></span><span class="sk sk-sub"></span></div></div></div></div>
       <p id="sp-pin-note" class="sp-pin-note" role="status"></p>
 
+      <!-- The arrivals board's swapped region — placeholders only, never live
+           timings: the server writes one placeholder row per service for a
+           known stop, at the height of the rows that replace it, and live
+           arrivals are client-rendered only so a cached page can never show a
+           stale timing. Unknown codes keep this generic wait state. -->
+      <section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><p class="rt-sec">Next buses</p><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>
+
       <!-- The navigation tip, the same element the board's index.html carries
            and for the same reasons: empty and `hidden` in the markup, filled by
            stop.js from HINT_COPY and HINT_DISMISS_LABEL in origin.js so the
            copy has one source. It shares the board's showing budget under one
            storage key — one lesson, taught wherever the rider happens to be —
-           and sits before #sp-arrivals so a screen reader meets it before the
-           rows it is about. Not a live region, for the reason index.html gives. -->
+           and sits after #sp-arrivals so that its arrival moves no bus row. Not
+           a live region, for the reason index.html gives. -->
       <p class="coach" id="coach" hidden>
         <span id="coach-text"></span>
         <button id="coach-dismiss" type="button" class="coach-x">Got it</button>
       </p>
-
-      <!-- The arrivals board for this one stop — or the guard, when the code in
-           the URL is not a stop. Skeleton rows at the arrivals grid's own size,
-           so nothing jumps when the timings land. Never server-swapped: live
-           arrivals are client-rendered only, so a cached page can never show a
-           stale timing. -->
-      <section id="sp-arrivals" aria-label="Next buses at this stop">
-        <noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>
-        <div class="card skeleton" aria-hidden="true">
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-        </div>
-      </section>
 
       <!-- "Today at this stop". For a known stop the server renders the static
            first/last table (all three day-types); stop.js replaces it with the

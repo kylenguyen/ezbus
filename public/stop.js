@@ -453,10 +453,13 @@ function serviceRow(serviceNo, live, sched, nowDate, today, now) {
 
 function arrivalsBody(now) {
   if (!arrivalsFresh) {
-    return `<div class="skeleton" aria-hidden="true">
-      <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-      <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-    </div>`;
+    if (data.services.length === 0) {
+      return '<div class="card"><p class="card-msg">Checking for buses…</p></div>';
+    }
+    const rows = '<div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>'.repeat(
+      data.services.length,
+    );
+    return `<div class="card skeleton" aria-hidden="true"><div class="services-head"><span>Bus</span><span>Next</span><span>Then</span><span>After</span></div>${rows}</div>`;
   }
   if (liveServices === null) {
     return '<p class="card-msg">Timings unavailable — will retry.</p>';
@@ -495,9 +498,14 @@ function renderArrivals() {
   const schedKey = hasScheduled(liveServices, now)
     ? ` <span class="sched-key">${escape(SCHEDULED_KEY)}</span>`
     : '';
+  // The loading state carries its own card, matching the server's placeholders,
+  // so the section keeps its height before the first arrivals land.
+  const body = arrivalsFresh
+    ? `<div class="card">${timesOld(timesNotice({ asOf, now, heldUntil }))}${arrivalsBody(now)}</div>`
+    : arrivalsBody(now);
   el.arrivals.innerHTML = `
     <p class="rt-sec">Next buses${schedKey}</p>
-    <div class="card">${timesOld(timesNotice({ asOf, now, heldUntil }))}${arrivalsBody(now)}</div>`;
+    ${body}`;
 }
 
 // --- the schedule table --------------------------------------------------------

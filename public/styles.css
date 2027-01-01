@@ -910,9 +910,9 @@ input[type='search']::-webkit-search-cancel-button {
   text-wrap: pretty;
 }
 
-/* On the stop page the tip sits directly under the plate card, which carries no
-   margin of its own — on the board, the rows above the coach bring their own
-   bottom margins. 0.75rem is the gap the page's .rt-sec headings keep. */
+/* On the stop page the tip sits after the arrivals section, which carries no
+   bottom margin of its own — on the board, the rows above the coach bring their
+   own bottom margins. 0.75rem is the gap the page's .rt-sec headings keep. */
 .stop-main .coach {
   margin-top: 0.75rem;
 }
@@ -2738,6 +2738,9 @@ a.card-link {
   background: var(--border);
 }
 
+/* The list keeps the text below it off screen until the route lands. */
+#rt-body > .sk-spine { min-height: 100vh; min-height: 100svh; }
+
 /* Very narrow phones: the spine gives up the right-edge stop codes before it
    crushes the names; the anchor panel's arrivals already drop their third
    column through the board's own 21.5rem rule above. */
@@ -2795,6 +2798,11 @@ a.card-link {
 .sp-pin-note a {
   color: var(--accent);
 }
+
+/* Rows and their placeholder bars share one height, so a row replaces a bar
+   in place. */
+#sp-arrivals .service,
+#sp-arrivals .sk-row { min-height: 5.4rem; align-content: center; }
 
 /* The plate's verbs — Share, and the flip to the opposite kerb. The .g-actions
    idiom (bare accent verbs, 44px targets) on the plate's own surface. */
@@ -3291,10 +3299,12 @@ h2.rt-sec {
   font-weight: 600;
 }
 
+/* Holds the line's height while its times load. */
 .rt-next-times {
   display: flex;
   align-items: baseline;
   gap: 0.7rem;
+  min-height: 1.6rem;
   font-variant-numeric: tabular-nums;
 }
 
