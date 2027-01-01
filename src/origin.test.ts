@@ -350,15 +350,34 @@ describe('decideBoot', () => {
     assert.deepEqual(decision.origin, { mode: 'gps', at: NOW });
   });
 
-  it('grandfathers a user who holds pins but no fix', () => {
+  it('shows pins without asking for a location', () => {
     const decision = origin.decideBoot({
       originRaw: null,
       locRaw: null,
       pinCount: 1,
       now: NOW,
     });
+    assert.deepEqual(decision, { journey: 'pins', origin: null, persist: false });
+
+    const withGps = origin.decideBoot({
+      originRaw: JSON.stringify(GPS_RECORD),
+      locRaw: null,
+      pinCount: 1,
+      now: NOW,
+    });
+    assert.deepEqual(withGps, { journey: 'pins', origin: null, persist: false });
+  });
+
+  it('still uses a fix when there is one', () => {
+    const decision = origin.decideBoot({
+      originRaw: JSON.stringify(GPS_RECORD),
+      locRaw: '{"lat":1.3005,"lon":103.8384,"at":1750000000000}',
+      pinCount: 1,
+      now: NOW,
+    });
     assert.equal(decision.journey, 'gps');
-    assert.equal(decision.persist, true);
+    assert.equal(decision.persist, false);
+    assert.equal(decision.origin.mode, 'gps');
   });
 
   // readPins() returns [] for both "no key" and "[]", so the count is the only
@@ -2287,5 +2306,89 @@ describe('walking time', () => {
     assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'gps' }), 0);
     assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'place' }), 1);
     assert.equal(origin.walkFor({ distanceM: 20 }, null), 0);
+  });
+});
+
+describe('pinsGate', () => {
+  it('invites the rider to add the stops around them', () => {
+    const full = origin.pinsGate('full', 2);
+    assert.equal(
+      full.message,
+      'These are your pinned stops. To see the stops around you too, use your location or enter an address.',
+    );
+    assert.deepEqual(full.primary, { label: 'Use my current location', door: 'gps' });
+    assert.deepEqual(full.secondary, { label: origin.ADDRESS_DOOR_LABEL, door: 'code' });
+
+    for (const variant of ['insecure', 'unsupported']) {
+      const copy = origin.pinsGate(variant, 2);
+      assert.equal(
+        copy.message,
+        'These are your pinned stops. To see the stops around a place too, enter an address.',
+      );
+      assert.deepEqual(copy.primary, { label: origin.ADDRESS_DOOR_LABEL, door: 'code' });
+      assert.equal(copy.secondary, null);
+    }
+
+    for (const variant of ['full', 'insecure', 'unsupported']) {
+      assert.deepEqual(origin.pinsGate(variant, 0), origin.dismissGate(variant));
+    }
+  });
+});
+
+describe('withinReach', () => {
+  it('drops stops out of reach', () => {
+    const pin = { code: '43179', pinned: true, distanceM: 200 };
+    const atEdge = { code: '20021', pinned: false, distanceM: 5000 };
+    const beyond = { code: '20022', pinned: false, distanceM: 5001 };
+    const far = { code: '20023', pinned: false, distanceM: 9000 };
+
+    const dropped = origin.withinReach({
+      stops: [pin, beyond, far],
+      located: true,
+      mock: false,
+    });
+    assert.deepEqual(dropped.stops, [pin]);
+    assert.equal(dropped.outOfReach, true);
+
+    const edge = origin.withinReach({
+      stops: [pin, atEdge],
+      located: true,
+      mock: false,
+    });
+    assert.deepEqual(edge.stops, [pin, atEdge]);
+    assert.equal(edge.outOfReach, false);
+
+    const unlocated = origin.withinReach({ stops: [pin, beyond], located: false, mock: false });
+    assert.deepEqual(unlocated.stops, [pin, beyond]);
+    assert.equal(unlocated.outOfReach, false);
+
+    const mock = origin.withinReach({ stops: [pin, beyond], located: true, mock: true });
+    assert.deepEqual(mock.stops, [pin, beyond]);
+    assert.equal(mock.outOfReach, false);
+
+    const unknown = origin.withinReach({
+      stops: [pin, { code: '20024', pinned: false, distanceM: null }],
+      located: true,
+      mock: false,
+    });
+    assert.equal(unknown.stops.length, 2);
+    assert.equal(unknown.outOfReach, false);
+  });
+});
+
+describe('outOfReachMessage', () => {
+  it('says what the board covers', () => {
+    assert.equal(
+      origin.outOfReachMessage(null),
+      'No bus stops within 5 km of you. ezbus covers Singapore only.',
+    );
+    assert.equal(
+      origin.outOfReachMessage({ ...PLACE_RECORD, label: 'Blk 1' }),
+      'No bus stops within 5 km of Blk 1. ezbus covers Singapore only.',
+    );
+    assert.equal(
+      origin.outOfReachMessage(GPS_RECORD),
+      'No bus stops within 5 km of you. ezbus covers Singapore only.',
+    );
   });
 });

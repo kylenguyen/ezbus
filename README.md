@@ -35,12 +35,16 @@ not a bug.
 2. The nearest stops render in one request — stops and arrivals together.
 3. In location mode the coordinate is cached locally, so repeat visits paint the
    board before the GPS fix comes back, and only re-rank if you have moved more
-   than ~200 m.
+   than ~200 m. Pinned stops stay on screen without a location too — refused,
+   ignored, or never asked for — and load on their own while no fix is in hand,
+   without prompting for location. When the nearest stop is beyond 5 km the page
+   says ezbus covers Singapore only and offers the address search.
 4. Refused or unavailable location: the page says which of the three things went
-   wrong and offers both remaining answers — enter an address, or try location
-   again. Nothing is opened or focused for you, so the explanation stays
-   readable. A returning visitor who revoked the permission keeps their cached
-   board and is not interrupted at all.
+   wrong above whatever is drawn — pinned stops stay — and offers both remaining
+   answers: enter an address, or try location again. Nothing is opened or focused
+   for you, so the explanation stays readable. A returning visitor who revoked the
+   permission keeps their cached located board and is not interrupted at all; a
+   pins-only board is not located, so the refusal is shown above it.
 5. Either way into the search box, tapping an address there ranks the whole board
    around it — the 8 stops nearest that address — and later visits open the same
    way, with no location request at all. A full 6-digit postal code commits on

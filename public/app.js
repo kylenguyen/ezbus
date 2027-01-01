@@ -46,7 +46,9 @@ import {
   noStopsMessage,
   originCoord,
   originsState,
+  outOfReachMessage,
   pinFold,
+  pinsGate,
   placeFromRow,
   readOriginRecord,
   readRecents,
@@ -60,6 +62,7 @@ import {
   timesNotice,
   upcomingBuses,
   walkFor,
+  withinReach,
 } from './origin.js';
 import { etaCells, serviceTo, timesOld } from './arrival-cells.js';
 import { noBusesMessage } from './stop-logic.js';
@@ -690,7 +693,11 @@ function paintBodies() {
     const body = el.board.querySelector(`.card[data-code="${CSS.escape(stop.code)}"] .card-body`);
     if (body) body.innerHTML = renderServices(stop);
   }
-  if (!schedKeyShown) {
+  // Unpinning the last stop leaves no asterisk on screen to explain.
+  if (board.length === 0) {
+    schedKeyShown = false;
+    el.schedKey.hidden = true;
+  } else if (!schedKeyShown) {
     const now = Date.now();
     for (const card of el.board.querySelectorAll('[data-code]')) {
       const stop = board.find((s) => s.code === card.dataset.code);
@@ -808,7 +815,12 @@ async function loadBoard(loc) {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
 
-    board = data.stops ?? [];
+    const reach = withinReach({
+      stops: data.stops ?? [],
+      located: data.located === true,
+      mock: data.mock === true,
+    });
+    board = reach.stops;
     const receivedAt = Date.now();
     for (const stop of board) {
       stop.asOf = asOfFrom(stop.ageMs, receivedAt);
@@ -817,14 +829,31 @@ async function loadBoard(loc) {
     // Captured with the stops it describes, and only on success: the fold reads it
     // to decide whether the pinned distances on this board are evidence at all.
     located = data.located === true;
-    if (board.length > 0) hideGate();
-    else if (coord) {
-      gate(noStopsMessage(origin), {
-        label: 'Try again',
-        // Only a gps origin is worth sending back to geolocation; in place mode the
-        // retry re-runs the same load.
-        onClick: origin?.mode === 'gps' ? () => void locate(true) : () => void loadBoard(coord),
-      });
+    if (reach.outOfReach) {
+      gate(outOfReachMessage(origin), { label: ADDRESS_DOOR_LABEL, onClick: DOOR.code });
+    } else if (located) {
+      if (board.length > 0) hideGate();
+      else if (coord) {
+        gate(noStopsMessage(origin), {
+          label: 'Try again',
+          // Only a gps origin is worth sending back to geolocation; in place mode the
+          // retry re-runs the same load.
+          onClick: origin?.mode === 'gps' ? () => void locate(true) : () => void loadBoard(coord),
+        });
+      }
+    } else {
+      const copy = pinsGate(
+        introVariant({
+          isSecureContext: window.isSecureContext,
+          hasGeolocation: 'geolocation' in navigator,
+        }),
+        pins.length,
+      );
+      gate(
+        copy.message,
+        { label: copy.primary.label, onClick: DOOR[copy.primary.door] },
+        copy.secondary ? { label: copy.secondary.label, onClick: DOOR[copy.secondary.door] } : null,
+      );
     }
     render();
     maybeShowHint();
@@ -846,6 +875,45 @@ async function loadBoard(loc) {
       pendingLoad = undefined;
       void loadBoard(next);
     }
+  }
+}
+
+/**
+ * Loads the pinned stops with no coordinate. Used by the pins journey and while
+ * a returning gps visit waits for a fresh fix; it never asks for a location and
+ * never touches the gate, so a message already over the board stays there.
+ *
+ * A late answer is dropped once a located board has landed or the origin has
+ * changed, so it cannot overwrite a real board with pins alone. Resolves false
+ * only when the request fails while its answer is still wanted.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function loadPinnedOnly() {
+  const startOrigin = origin;
+  try {
+    const query = boardParams({ origin: null, lastLoc: null, pins, limit: NEARBY_LIMIT });
+    const res = await fetch(`/api/board?${query}`);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    if (origin !== startOrigin || located) return true;
+
+    board = data.stops ?? [];
+    const receivedAt = Date.now();
+    for (const stop of board) {
+      stop.asOf = asOfFrom(stop.ageMs, receivedAt);
+      stop.heldUntil = 0;
+    }
+    located = data.located === true;
+    render();
+    maybeShowHint();
+    stamp(data.fetchedAt);
+    if (data.mock) flagMock();
+    return true;
+  } catch {
+    // A failure nobody is waiting for any more must not cover the board that
+    // replaced this one.
+    return origin !== startOrigin || located;
   }
 }
 
@@ -955,18 +1023,20 @@ function getPosition() {
  * first visit.
  *
  * The early return is what stops a returning visitor who revoked the permission
- * from being nagged: their cached board is already on screen and useful, so a
- * refusal is not worth interrupting it for. It applies only to attempts nothing
- * asked for. A tap is always answered — a place-mode user pressing "Use my current
- * location" over a working board would otherwise get silence, which reads as a
- * broken button rather than as a blocked permission.
+ * from being nagged: a located board is already on screen and useful, so a
+ * refusal is not worth interrupting it for. A pins-only board is not located, so
+ * its rider still gets told why no stops around them loaded, above the pins. The
+ * early return applies only to attempts nothing asked for. A tap is always
+ * answered — a place-mode user pressing "Use my current location" over a working
+ * board would otherwise get silence, which reads as a broken button rather than
+ * as a blocked permission.
  *
  * The search panel is deliberately *not* opened here. It used to be, which stole
  * focus from the message explaining what had just happened; the buttons below the
  * sentence are now the only affordance, and one of them is that panel.
  */
 function onLocationRefused(err, explicit = false) {
-  if (!explicit && board.length > 0) return; // already showing something useful
+  if (!explicit && located) return; // already showing a located board
   gate(
     refusalCopy(err).message,
     { label: ADDRESS_DOOR_LABEL, onClick: startWithCode },
@@ -1001,6 +1071,9 @@ async function locate(force = false) {
   // Paint from the last known coordinate first — a returning visitor sees the
   // board immediately rather than watching a spinner wait on the GPS.
   if (fresh && !force) void loadBoard(lastLoc);
+  // With no cached coordinate the pins can still paint at once while the fix is
+  // on its way. Not awaited: the location request below must not wait a round trip.
+  if (!fresh && pins.length > 0) void loadPinnedOnly();
 
   // A previously denied permission would otherwise fail silently every visit.
   // Only reachable from a returning visit, never from a click — `await`ing it
@@ -1022,7 +1095,7 @@ async function locate(force = false) {
     const previous = lastLoc;
     rememberLoc(coords.latitude, coords.longitude);
     const moved = !previous || metresBetween(previous, lastLoc) > MOVED_M;
-    if (moved || board.length === 0) await loadBoard(lastLoc);
+    if (moved || board.length === 0 || !located) await loadBoard(lastLoc);
   } catch (err) {
     onLocationRefused(err);
   }
@@ -1823,6 +1896,31 @@ function boot() {
     // No hatch: nothing here is waiting on a position, only on `/api/board`.
     busy(gateMessageFor(origin));
     void loadBoard(originCoord(origin, lastLoc));
+    return;
+  }
+
+  if (decision.journey === 'pins') {
+    const copy = pinsGate(
+      introVariant({
+        isSecureContext: window.isSecureContext,
+        hasGeolocation: 'geolocation' in navigator,
+      }),
+      pins.length,
+    );
+    gate(
+      copy.message,
+      { label: copy.primary.label, onClick: DOOR[copy.primary.door] },
+      copy.secondary ? { label: copy.secondary.label, onClick: DOOR[copy.secondary.door] } : null,
+    );
+    showSkeleton();
+    void loadPinnedOnly().then((loaded) => {
+      if (loaded === false) {
+        gate('Could not load stops. Check your connection.', {
+          label: 'Try again',
+          onClick: () => void boot(),
+        });
+      }
+    });
     return;
   }
 

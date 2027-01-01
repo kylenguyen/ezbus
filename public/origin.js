@@ -168,11 +168,13 @@ function parseLastFix(raw) {
 /**
  * The whole first-visit-versus-returning decision, grandfathering included.
  *
- * A usable origin record wins outright. Otherwise anyone who already holds a
- * fix or a pin is an existing user who must never be shown an introduction to a
- * site they have been using, so synthesise the gps record they would have had
- * and tell the caller to persist it (`persist: true`). Only a genuinely empty
- * profile gets the intro.
+ * A usable origin record wins, except a gps record with no fix when there are
+ * pins: that takes the `pins` journey below. Otherwise anyone who already holds a
+ * fix is an existing user who must never be shown an introduction to a site
+ * they have been using, so synthesise the gps record they would have had and
+ * tell the caller to persist it (`persist: true`). Pins do not stand in for a
+ * coordinate: with no fix they take the `pins` journey, which shows the pinned
+ * stops alone, asks for no location and persists nothing.
  *
  * A legacy `{mode:'stop'}` record therefore lands on `'place'` with
  * `persist: false`: `readOriginRecord` migrated it, so it is a usable record and
@@ -181,14 +183,25 @@ function parseLastFix(raw) {
  *
  * @param {{originRaw?: string | null, locRaw?: string | null, pinCount?: number,
  *   now: number}} input
- * @returns {{journey: 'intro' | 'gps' | 'place', origin: object | null, persist: boolean}}
+ * @returns {{journey: 'intro' | 'gps' | 'place' | 'pins', origin: object | null, persist: boolean}}
  */
 export function decideBoot({ originRaw, locRaw, pinCount, now }) {
   const origin = readOriginRecord(originRaw);
-  if (origin) return { journey: origin.mode, origin, persist: false };
+  const pins = (pinCount ?? 0) > 0;
+  const fix = parseLastFix(locRaw);
 
-  if (parseLastFix(locRaw) || (pinCount ?? 0) > 0) {
+  if (origin) {
+    if (origin.mode === 'gps' && !fix && pins) {
+      return { journey: 'pins', origin: null, persist: false };
+    }
+    return { journey: origin.mode, origin, persist: false };
+  }
+
+  if (fix) {
     return { journey: 'gps', origin: { mode: 'gps', at: now }, persist: true };
+  }
+  if (pins) {
+    return { journey: 'pins', origin: null, persist: false };
   }
 
   return { journey: 'intro', origin: null, persist: false };
@@ -329,6 +342,48 @@ export function gateMessageFor(origin) {
 export function noStopsMessage(origin) {
   if (origin?.mode === 'place') return `No bus stops found near ${origin.label}.`;
   return 'No bus stops found near you.';
+}
+
+/** The distance past which a board is outside Singapore, not around the rider. */
+const OUT_OF_REACH_M = 5000;
+
+/**
+ * Drops unpinned stops when the nearest of them is out of reach of the
+ * coordinate the board was ranked from. A pins-only board, an unlocated board
+ * and mock mode all keep their stops: none has the evidence or the real
+ * geography to say a stop is too far.
+ *
+ * @param {{stops: object[], located: boolean, mock: boolean}} input
+ * @returns {{stops: object[], outOfReach: boolean}}
+ */
+export function withinReach({ stops, located, mock }) {
+  const list = Array.isArray(stops) ? stops : [];
+  if (!located || mock) return { stops: list, outOfReach: false };
+
+  const distances = list
+    .filter((stop) => !stop?.pinned)
+    .map((stop) => stop?.distanceM)
+    .filter((distance) => typeof distance === 'number' && Number.isFinite(distance));
+  if (distances.length === 0) return { stops: list, outOfReach: false };
+  if (Math.min(...distances) <= OUT_OF_REACH_M) return { stops: list, outOfReach: false };
+
+  return {
+    stops: list.filter((stop) => stop?.pinned),
+    outOfReach: true,
+  };
+}
+
+/**
+ * The gate sentence when the nearest unpinned stop is beyond 5 km. In place
+ * mode the address is named, because "near you" would describe a board that is
+ * not around the rider.
+ *
+ * @param {object | null} origin
+ * @returns {string}
+ */
+export function outOfReachMessage(origin) {
+  const where = origin?.mode === 'place' ? origin.label : 'you';
+  return `No bus stops within 5 km of ${where}. ezbus covers Singapore only.`;
 }
 
 /**
@@ -490,6 +545,34 @@ export function dismissGate(variant) {
  * code that still works behind it is an escape hatch, not the headline.
  */
 export const ADDRESS_DOOR_LABEL = 'Enter an address';
+
+/**
+ * The message and doors above a board showing pinned stops and nothing else.
+ * With no pins it is the dismissal gate unchanged, so unpinning the last stop
+ * leads straight back to the two doors. With no usable location, only the
+ * address door remains, in the primary slot for the same reason as `dismissGate`.
+ *
+ * @param {'full' | 'insecure' | 'unsupported'} variant from `introVariant`
+ * @param {number} pinCount
+ * @returns {{message: string, primary: {label: string, door: 'gps' | 'code'},
+ *   secondary: {label: string, door: 'gps' | 'code'} | null}}
+ */
+export function pinsGate(variant, pinCount) {
+  if (!(pinCount > 0)) return dismissGate(variant);
+  if (variant === 'full') {
+    return {
+      message:
+        'These are your pinned stops. To see the stops around you too, use your location or enter an address.',
+      primary: { label: 'Use my current location', door: 'gps' },
+      secondary: { label: ADDRESS_DOOR_LABEL, door: 'code' },
+    };
+  }
+  return {
+    message: 'These are your pinned stops. To see the stops around a place too, enter an address.',
+    primary: { label: ADDRESS_DOOR_LABEL, door: 'code' },
+    secondary: null,
+  };
+}
 
 // --- the chip and the finder --------------------------------------------
 

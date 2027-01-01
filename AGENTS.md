@@ -97,7 +97,11 @@ convenience for capability, the default answer is no. Concretely:
     description, roadName, lat, lon}`, and `readOriginRecord` migrates that shape
     in place on read; bumping the key would have sent every returning user of
     that door back to the intro dialog, which is the exact failure the
-    grandfathering in `decideBoot` exists to prevent.
+    grandfathering in `decideBoot` exists to prevent. Pins are not a door and do
+    not stand in for a coordinate: with no fix they take the `pins` journey,
+    which shows the pinned stops alone without asking for a location and stores
+    nothing. Only a stored fix grandfathers a returning visitor into the gps
+    door, and a gps record with a fix still does.
   - `bus-board.recent.v1` — the last five addresses committed, most recent first,
     no timestamps. Not configuration, and not an exception to the rule below:
     there is nothing here to explain or to set. It is a cache of what the user
@@ -626,7 +630,12 @@ followed by a red build.
   out of that one has to arrive on a timer. `showSkeleton()` tests the board's
   *markup*, not the `board` array — a real board on screen outranks placeholders,
   while `switchOrigin` and `startWithLocation` deliberately clear the markup and
-  keep the array.
+  keep the array. The gate is hidden only for a board ranked from a coordinate:
+  without one `loadBoard` shows `pinsGate` for the current pins, so unpinning the
+  last stop returns to the two doors, and `loadPinnedOnly` never touches the gate
+  at all, so the pins journey's message stays above the pins it loads. A refusal
+  likewise sits above whatever is drawn — the pins stay — and an unasked-for
+  refusal stays quiet only when a located board is already on screen.
 - Reading `localStorage` throws as well as writing it — Firefox with
   `dom.storage.enabled = false` throws on the access itself — so every read sits
   inside a `try` (`readRaw`, `readPins`, `readLoc`, `storedOriginMode`) and every
