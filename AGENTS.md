@@ -508,6 +508,9 @@ These are constraints, not preferences:
   `BusStopCode` as a 5-digit identifier — and the board is truncated to 8 stops
   *before* the fan-out, so one caller cannot fan out across the whole feed.
   Keep both. Pinned stops used to escape the cap; they no longer do.
+- Cloudflare adds its analytics script to every live page, outside this repo, so
+  no page may claim to have no analytics or no tracking; the homepage answer
+  names it, and `src/site-copy.test.ts` pins both.
 
 ## Deployment
 
