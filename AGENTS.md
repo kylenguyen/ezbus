@@ -393,7 +393,7 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   per 30 s, and the picker one 1-code call per 30 s for its "next from the first
   stop" line. The home-screen offer stores nothing — "Not now" lasts the page
   view
-- [src/index.ts](src/index.ts) — Express routes, input validation, static files
+- [src/index.ts](src/index.ts) — Express routes, input validation, static files; unknown stops, buses and addresses answer 404 with an ezbus page, and 503 while either list is empty
 - [src/stops.ts](src/stops.ts) — the whole stop list in memory; linear-scan
   nearest-neighbour, refreshed daily. A few thousand rows, so no index and no
   database. Keep it that way. It has **no `search()` any more** — the finder

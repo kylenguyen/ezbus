@@ -7,6 +7,7 @@ import { BUSES_LIST_TARGET, buildBusesIndex } from './buses-page.js';
 import { config, mockMode } from './config.js';
 import { finderLinks } from './finder-links.js';
 import { upstreamStats } from './lta.js';
+import { pageStatus } from './page-status.js';
 import { PlaceIndex } from './places.js';
 import {
   ROUTE_HEAD_TARGET,
@@ -542,15 +543,16 @@ app.get('/sitemap.xml', (_req, res) => {
  * change under a running process, and a missing file should fail the boot, not
  * the ten-thousandth request.
  *
- * The six tag constants are the shell's own generic meta, verbatim: injection
+ * The five tag constants are the shell's own generic meta, verbatim: injection
  * works by exact-string replacement of a whole tag, so the file served
- * unreplaced (unknown code, or `express.static` fetching `/stop.html` directly)
+ * unreplaced (a cold start, or `express.static` fetching `/stop.html` directly)
  * is already valid generic HTML with no `__TOKEN__` text to leak into a tab
- * title — the generic canonical points a junk URL at the homepage, which is the
- * right call, not a placeholder. stop.html's head comment says the same thing
- * from its side — edit a tag there and its constant here in the same commit.
- * The four body-region targets follow the identical bargain and live with
- * their builders in stop-page.ts, where a unit test pins them to the shell.
+ * title. The shell carries no canonical link: a missing page must not name the
+ * homepage as its canonical, and a found page gets its canonical alongside the
+ * og:url replacement. stop.html's head comment says the same thing from its
+ * side — edit a tag there and its constant here in the same commit. The four
+ * body-region targets follow the identical bargain and live with their builders
+ * in stop-page.ts, where a unit test pins them to the shell.
  */
 const STOP_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'stop.html'), 'utf8');
 const STOP_TITLE_TAG = '<title>bus stop timing · ezbus</title>';
@@ -560,15 +562,14 @@ const STOP_DESC_TAG =
 const STOP_OG_DESC_TAG =
   '<meta property="og:description" content="Live bus timing at this Singapore stop — next buses from LTA, plus today\'s first and last bus." />';
 const STOP_OG_URL_TAG = '<meta property="og:url" content="https://ezbus.sg/stop" />';
-const STOP_CANONICAL_TAG = '<link rel="canonical" href="https://ezbus.sg/" />';
 
 /**
  * The route page shell and its replacement targets — the same bargain as the
  * stop constants above: each constant is route.html's generic tag verbatim, so
- * the file served unreplaced (unknown service, bad param, or `/route.html` via
- * express.static) is already valid generic HTML, and the generic canonical
- * points a junk URL at the homepage. Edit a tag there and its constant here in
- * the same commit, or the injection silently stops.
+ * the file served unreplaced (a cold start, or `/route.html` via
+ * express.static) is already valid generic HTML. The shell carries no canonical
+ * link, for the same reason as stop.html. Edit a tag there and its constant
+ * here in the same commit, or the injection silently stops.
  */
 const ROUTE_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'route.html'), 'utf8');
 const ROUTE_TITLE_TAG = '<title>bus timing & routes in Singapore · ezbus</title>';
@@ -579,7 +580,6 @@ const ROUTE_DESC_TAG =
 const ROUTE_OG_DESC_TAG =
   '<meta property="og:description" content="Bus timing for any Singapore route — where it goes, stop by stop, and live arrivals as your bus approaches." />';
 const ROUTE_OG_URL_TAG = '<meta property="og:url" content="https://ezbus.sg/bus" />';
-const ROUTE_CANONICAL_TAG = '<link rel="canonical" href="https://ezbus.sg/" />';
 
 /**
  * The /buses shell. Its head is entirely static — one URL, one title, so
@@ -589,22 +589,29 @@ const ROUTE_CANONICAL_TAG = '<link rel="canonical" href="https://ezbus.sg/" />';
  */
 const BUSES_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'buses.html'), 'utf8');
 
+/** The generic 404 page for any address that matches no route or asset. */
+const NOT_FOUND_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', '404.html'), 'utf8');
+
 /**
- * The stop page shell. Lenient about `:code` for the same reason `/bus/:service`
- * is — the client renders its own guard, and a 404 here would swap that page for
- * the browser's. When the code is a known stop, the head tags AND four body
- * regions are injected per-request: the plate (title block as the page h1, the
- * exact markup stop.js rebuilds on hydration), the arrivals placeholders (one
- * per service, sized like the rows that replace them), the static first/last
+ * The stop page. A missing or badly formed code answers 404 with the same
+ * shell and its own title — the client still renders the guard, the stop code
+ * box and the link back, and a 404 sent with our own page still shows our page
+ * — and 503 while either list is empty, so a cold pod keeps real pages
+ * indexable. When the code is a known stop, the head tags AND four body regions
+ * are injected per-request: the plate (title block as the page h1, the exact
+ * markup stop.js rebuilds on hydration), the arrivals placeholders (one per
+ * service, sized like the rows that replace them), the static first/last
  * schedule (replaced by the client's interactive version), and the
  * nearby-stops block plus JSON-LD (which the client never touches). Live
  * arrivals stay client-only — never in this HTML. Anything else gets the
- * generic shell untouched. The body builders and their swap anchors live in
- * stop-page.ts.
+ * generic shell with the missing-page title. The body builders and their swap
+ * anchors live in stop-page.ts.
  */
 app.get('/stop/:code', (req, res) => {
   const raw = typeof req.params.code === 'string' ? req.params.code : '';
-  const stop = STOP_CODE.test(raw) ? stops.get(raw) : undefined;
+  const valid = STOP_CODE.test(raw);
+  const stop = valid ? stops.get(raw) : undefined;
+  const status = pageStatus({ valid, loaded: stops.size > 0 && routes.size > 0, found: !!stop });
 
   let html = STOP_SHELL;
   if (stop) {
@@ -633,31 +640,33 @@ app.get('/stop/:code', (req, res) => {
       .replace(STOP_OG_DESC_TAG, `<meta property="og:description" content="${description}" />`)
       .replace(
         STOP_OG_URL_TAG,
-        `<meta property="og:url" content="https://ezbus.sg/stop/${stop.code}" />`,
-      )
-      .replace(
-        STOP_CANONICAL_TAG,
-        `<link rel="canonical" href="https://ezbus.sg/stop/${stop.code}" />`,
+        `<meta property="og:url" content="https://ezbus.sg/stop/${stop.code}" />\n    <link rel="canonical" href="https://ezbus.sg/stop/${stop.code}" />`,
       )
       .replace(STOP_PLATE_TARGET, buildStopPlate(stop, stops.oppositeOf(stop.code)))
       .replace(STOP_ARRIVALS_TARGET, buildStopArrivals(routes.servicesAt(stop.code).length))
       .replace(STOP_SCHED_TARGET, buildStopSched(routes.servicesAt(stop.code)))
       .replace(STOP_NEARBY_TARGET, buildStopNearby(nearby) + buildStopJsonLd(stop));
   }
+  if (status === 404) {
+    html = html.replace(STOP_TITLE_TAG, '<title>no such stop · ezbus</title>');
+  }
 
-  res.set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
+  if (status === 503) res.set('Retry-After', '60');
+  res.status(status).set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
 });
 
 /**
- * The route page shell. Deliberately lenient about `:service` — the client
- * renders its own "no such service" state, and a 404 here would swap that page
- * for the browser's. When the service is known, the head tags AND the static
- * body region are injected per-request: title, OG tags and canonical, then the
- * full route — every stop of every direction linked to its stop page — plus
- * JSON-LD, in the #rt-static section route.js removes once the live view
- * renders. Live arrivals stay client-only — never in this HTML. Anything else
- * gets the generic shell untouched. The body builders and their swap anchor
- * live in route-page.ts.
+ * The route page. A missing or badly formed service answers 404 with the same
+ * shell and its own title — the client still renders its "no such service"
+ * state and way back, and a 404 sent with our own page still shows our page —
+ * and 503 while either list is empty, so a cold pod keeps real pages indexable.
+ * When the service is known, the head tags AND the static body region are
+ * injected per-request: title, OG tags and canonical, then the full route —
+ * every stop of every direction linked to its stop page — plus JSON-LD, in the
+ * #rt-static section route.js collapses once the live view renders. Live
+ * arrivals stay client-only — never in this HTML. Anything else gets the
+ * generic shell with the missing-page title. The body builders and their swap
+ * anchor live in route-page.ts.
  *
  * The canonical (and og:url) carries `service.serviceNo` — DataMall's own
  * spelling, not the URL's — so `/bus/972m` declares `/bus/972M` its canonical
@@ -687,12 +696,18 @@ const relatedRows = (service: RouteService, directions: RouteDirectionPayload[])
 
 app.get('/bus/:service', (req, res) => {
   const raw = typeof req.params.service === 'string' ? req.params.service : '';
-  const service = SERVICE_NO.test(raw) ? routes.get(raw) : null;
+  const valid = SERVICE_NO.test(raw);
+  const service = valid ? routes.get(raw) : null;
   const directions = service ? servicePayloads(service) : [];
   // Direction 1 names the page (and feeds the JSON-LD ItemList); a service the
   // feed only knows backwards (directions can drift for a day) still gets both
   // from direction 2, which is then first in the array.
   const lead = directions[0];
+  const status = pageStatus({
+    valid,
+    loaded: stops.size > 0 && routes.size > 0,
+    found: !!(service && lead),
+  });
 
   let html = ROUTE_SHELL;
   if (service && lead) {
@@ -711,8 +726,10 @@ app.get('/bus/:service', (req, res) => {
       .replace(ROUTE_OG_TITLE_TAG, () => `<meta property="og:title" content="${title}" />`)
       .replace(ROUTE_DESC_TAG, () => `<meta name="description" content="${description}" />`)
       .replace(ROUTE_OG_DESC_TAG, () => `<meta property="og:description" content="${description}" />`)
-      .replace(ROUTE_OG_URL_TAG, () => `<meta property="og:url" content="${url}" />`)
-      .replace(ROUTE_CANONICAL_TAG, () => `<link rel="canonical" href="${url}" />`)
+      .replace(
+        ROUTE_OG_URL_TAG,
+        () => `<meta property="og:url" content="${url}" />\n    <link rel="canonical" href="${url}" />`,
+      )
       .replace(ROUTE_HEAD_TARGET, () => buildRouteHead(service, directions))
       .replace(ROUTE_STATIC_TARGET, () => {
         const faq = routeFaq(service, directions, keyStops(directions));
@@ -723,8 +740,12 @@ app.get('/bus/:service', (req, res) => {
         );
       });
   }
+  if (status === 404) {
+    html = html.replace(ROUTE_TITLE_TAG, () => '<title>no such service · ezbus</title>');
+  }
 
-  res.set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
+  if (status === 503) res.set('Retry-After', '60');
+  res.status(status).set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
 });
 
 /**
@@ -769,6 +790,14 @@ app.use(
     },
   }),
 );
+
+app.use((req, res, next) => {
+  if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) {
+    next();
+    return;
+  }
+  res.status(404).set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(NOT_FOUND_SHELL);
+});
 
 const server = app.listen(config.port, () => {
   console.log(`bus board listening on :${config.port}${mockMode ? ' [MOCK MODE]' : ''}`);

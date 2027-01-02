@@ -9,14 +9,15 @@
          Keep them in step with the token blocks at the top of styles.css. -->
     <meta name="theme-color" content="#e7ebe7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121715" media="(prefers-color-scheme: dark)" />
-    <!-- Server-injected meta. The six tags below are the replacement targets:
+    <!-- Server-injected meta. The five tags below are the replacement targets:
          `/stop/:code` in src/index.ts swaps each whole tag, by exact string
          match, for a per-stop version when the code is a known stop. The tokens
          are the generic tags themselves rather than `__STOP_TITLE__`-style
-         markers, so this file served unreplaced — by express.static, or for an
-         unknown code — is already valid, sensibly generic HTML with no marker
-         text to leak into a tab title: a junk URL declares the homepage its
-         canonical and stays out of the index. Edit one of these tags and its
+         markers, so this file served unreplaced — by express.static, or while
+         the lists load — is already valid, sensibly generic HTML with no marker
+         text to leak into a tab title. There is no canonical link: a missing
+         page must not name the homepage, and a found page gets its canonical
+         with the per-stop og:url replacement. Edit one of these tags and its
          constant in src/index.ts in the same commit, or the injection silently
          stops. -->
     <title>bus stop timing · ezbus</title>
@@ -24,8 +25,7 @@
     <meta name="description" content="Live bus timing at this Singapore stop — next buses from LTA, plus today's first and last bus." />
     <meta property="og:description" content="Live bus timing at this Singapore stop — next buses from LTA, plus today's first and last bus." />
     <meta property="og:url" content="https://ezbus.sg/stop" />
-    <link rel="canonical" href="https://ezbus.sg/" />
-    <!-- Static additions, never replaced — injection only targets the six tags above. -->
+    <!-- Static additions, never replaced — injection only targets the five tags above. -->
     <meta property="og:site_name" content="ezbus" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_SG" />

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-SG">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Tints the browser chrome so the page does not end at a white seam.
+         These two duplicate `--bg` in each scheme and cannot read a CSS variable.
+         Keep them in step with the token blocks at the top of styles.css. -->
+    <meta name="theme-color" content="#e7ebe7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121715" media="(prefers-color-scheme: dark)" />
+    <meta name="robots" content="noindex" />
+    <title>page not found · ezbus</title>
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      sizes="any"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a6a72'/><g fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'><rect x='6' y='7' width='20' height='14' rx='3'/><path d='M6 14h20'/></g><g fill='%23ffffff'><circle cx='11' cy='24' r='2'/><circle cx='21' cy='24' r='2'/></g></svg>"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <!-- Same reasoning as index.html: preloaded so the font is ready at first
+         paint rather than a beat after it. `crossorigin` is required even
+         same-origin — fonts always fetch in CORS mode. -->
+    <link
+      rel="preload"
+      href="/fonts/archivo-narrow-700.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+  </head>
+  <body>
+    <header class="masthead"><div class="masthead-row"><p class="wordmark"><a href="/" aria-label="ezbus — back to the arrivals board"><span class="mark-ez">ez</span><span>bus</span></a></p></div></header>
+    <main class="buses-main">
+      <h1 class="card-title"><span class="card-name">Page not found</span></h1>
+      <div class="guard">This address doesn't match a bus stop, a bus service or any other ezbus page.
+        <div class="g-actions"><a href="/">See buses near you</a><a href="/buses">All bus services</a></div>
+      </div>
+    </main>
+    <footer class="footer">
+      <span>Data © LTA, via DataMall</span>
+      <span class="dot">·</span>
+      <a href="/">live bus arrivals</a>
+    </footer>
+  </body>
+</html>
