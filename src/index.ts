@@ -37,6 +37,7 @@ import {
   buildStopSched,
   escapeHtml,
   hasUsableCoord,
+  stopTitle,
 } from './stop-page.js';
 import { StopIndex } from './stops.js';
 import type {
@@ -615,9 +616,7 @@ app.get('/stop/:code', (req, res) => {
 
   let html = STOP_SHELL;
   if (stop) {
-    const title = escapeHtml(
-      `bus stop ${stop.code} · ${stop.description}, ${stop.roadName} · live timing · ezbus`,
-    );
+    const title = escapeHtml(stopTitle(stop));
     const description = escapeHtml(
       `Live bus timing at bus stop ${stop.code} (${stop.description}, ${stop.roadName}): ` +
         `next arrivals for every service, how full the bus is, and today's first & last bus.`,

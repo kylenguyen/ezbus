@@ -364,7 +364,9 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   server-side; valid generic HTML if ever served unreplaced
 - [public/stop.js](public/stop.js) — glue only, the same bargain as `app.js`:
   elements, `fetch`, storage, wiring; no storage key of its own — it reads and
-  writes the board's `pins.v1` and reads `loc.v1`, never prompting for location
+  writes the board's `pins.v1` and reads `loc.v1`, never prompting for location.
+  It must never overwrite a server-rendered `<title>`, because Google indexes
+  the rendered DOM; `src/stop-page.test.ts` pins it
 - [public/stop-logic.js](public/stop-logic.js) — the stop page's pure decision
   logic: no DOM, `fetch`, storage or clock, `now` is a parameter; unit tested
   from `src/stop-logic.test.ts` via the same computed specifier as `origin.js`.

@@ -73,6 +73,14 @@ const el = {
   coachDismiss: document.getElementById('coach-dismiss'),
 };
 
+/**
+ * Whether the server injected the real plate (and with it the keyword title).
+ * Read once at boot, before the client rebuilds #sp-plate. When true the
+ * server's <title> is the one search engines index, and this page must not
+ * replace it.
+ */
+const serverPlate = el.plate.hasAttribute('data-ssr');
+
 // --- state ----------------------------------------------------------------
 
 /** The code in the URL, or null for a path the API would 400 anyway. */
@@ -173,9 +181,9 @@ async function loadStop() {
     }
     data = body;
     mode = 'ready';
-    // The same string the server injected into <title> — usually a no-op, but
-    // a shell served by the static fallback still ends up correctly named.
-    document.title = plateTitle();
+    // A shell served unreplaced still carries the generic title; name the stop
+    // now that it is known, without touching a server-injected title.
+    if (!serverPlate) document.title = plateTitle();
     renderAll();
     maybeShowHint();
     void refreshArrivals();
@@ -208,12 +216,12 @@ function maybeShowHint() {
   write(HINT_KEY, record);
 }
 
-/** `{code} · {description}, {roadName} · ezbus` — must mirror the server-injected
- *  <title> in src/index.ts, or the tab title flips on hydration. */
+/** `bus stop {code} · {description}, {roadName} · live timing · ezbus` — must
+ *  mirror stopTitle in src/stop-page.ts for the shells the server leaves bare. */
 function plateTitle() {
   const s = data.stop;
   const name = [s.description, s.roadName].filter(Boolean).join(', ');
-  return name ? `${s.code} · ${name} · ezbus` : `${s.code} · ezbus`;
+  return [`bus stop ${s.code}`, name, 'live timing', 'ezbus'].filter(Boolean).join(' · ');
 }
 
 // --- the plate ----------------------------------------------------------------

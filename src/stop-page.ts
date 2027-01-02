@@ -33,6 +33,12 @@ export const escapeHtml = (value: string): string =>
 export const hasUsableCoord = (stop: Pick<BusStop, 'lat' | 'lon'>): boolean =>
   Number.isFinite(stop.lat) && Number.isFinite(stop.lon) && (stop.lat !== 0 || stop.lon !== 0);
 
+/** The stop page's `<title>` text, also written by stop.js when the server did not inject it. */
+export const stopTitle = (stop: Pick<BusStop, 'code' | 'description' | 'roadName'>): string => {
+  const name = [stop.description, stop.roadName].filter(Boolean).join(', ');
+  return [`bus stop ${stop.code}`, name, 'live timing', 'ezbus'].filter(Boolean).join(' · ');
+};
+
 // --- the swap targets, verbatim from public/stop.html ------------------------
 
 /** The plate's skeleton — today's wait state, kept for unknown codes. */
@@ -97,7 +103,7 @@ export const buildStopPlate = (
     ? `<a class="sp-act" href="/stop/${escapeHtml(opposite.code)}"><span class="ic ic-swap" aria-hidden="true"></span> Opposite · ${escapeHtml(opposite.description)}</a>`
     : '';
   return (
-    `<div id="sp-plate"><div class="card sp-plate">` +
+    `<div id="sp-plate" data-ssr="1"><div class="card sp-plate">` +
     `<div class="card-head">` +
     `<h1 class="card-title">` +
     `<span class="meta-code" aria-hidden="true">${code}</span>` +

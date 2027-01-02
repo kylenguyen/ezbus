@@ -13,6 +13,7 @@ import {
   buildStopPlate,
   buildStopSched,
   hasUsableCoord,
+  stopTitle,
 } from './stop-page.js';
 import type { BusStop, NearbyStop, StopService } from './types.js';
 
@@ -65,7 +66,7 @@ describe('buildStopPlate', () => {
   it('keeps the plate structure the client rebuilds — code, name, road spans', () => {
     assert.ok(html.includes('<span class="meta-code" aria-hidden="true">10001</span>'));
     assert.ok(html.includes('<span class="meta-where">Demo Ave 1</span>'));
-    assert.ok(html.startsWith('<div id="sp-plate">'), 'must keep the #sp-plate wrapper stop.js targets');
+    assert.ok(html.startsWith('<div id="sp-plate" data-ssr="1">'), 'must keep the #sp-plate wrapper stop.js targets');
   });
 
   it('links the opposite stop, and omits the chip when there is none', () => {
@@ -229,6 +230,24 @@ describe('hasUsableCoord', () => {
   });
 });
 
+describe('stopTitle', () => {
+  const stop = { code: '83139', description: 'Aft Joo Chiat Pl', roadName: 'Telok Kurau Rd' };
+
+  it('stopTitle names the stop, its road and the live timing', () => {
+    assert.equal(
+      stopTitle(stop),
+      'bus stop 83139 · Aft Joo Chiat Pl, Telok Kurau Rd · live timing · ezbus',
+    );
+  });
+
+  it('stopTitle leaves out a missing road', () => {
+    assert.equal(
+      stopTitle({ ...stop, roadName: '' }),
+      'bus stop 83139 · Aft Joo Chiat Pl · live timing · ezbus',
+    );
+  });
+});
+
 describe('shell pairing', () => {
   // The whole injection pattern rests on the shell and the constants matching
   // byte for byte — an edit to one side without the other fails silently as a
@@ -247,5 +266,21 @@ describe('shell pairing', () => {
     const coach = shell.indexOf('id="coach"');
     assert.ok(arrivals >= 0 && coach >= 0);
     assert.ok(coach > arrivals, 'the tip must come after #sp-arrivals');
+  });
+
+  // Google indexes the rendered DOM: a boot-time document.title would replace
+  // the injected keyword title for every crawl of every stop.
+  it('stop.js only names the tab when the server did not', () => {
+    const script = readFileSync(new URL('../public/stop.js', import.meta.url), 'utf8');
+    const lines = script
+      .split('\n')
+      .filter((line) => line.includes('document.title = plateTitle()'))
+      .map((line) => line.trim());
+    assert.deepEqual(lines, ['if (!serverPlate) document.title = plateTitle();']);
+    const from = script.indexOf('function plateTitle()');
+    assert.notEqual(from, -1, 'plateTitle() must exist in stop.js');
+    const end = script.indexOf('\n}\n', from);
+    assert.notEqual(end, -1, 'plateTitle() must be a top-level function');
+    assert.ok(script.slice(from, end).includes('live timing'));
   });
 });
