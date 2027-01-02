@@ -7,6 +7,7 @@ import {
   STOP_NEARBY_TARGET,
   STOP_PLATE_TARGET,
   STOP_SCHED_TARGET,
+  buildStopAbout,
   buildStopArrivals,
   buildStopJsonLd,
   buildStopNearby,
@@ -192,6 +193,93 @@ describe('buildStopSched', () => {
     const end = script.indexOf('\n}\n', from);
     assert.notEqual(end, -1, 'schedRows() must be a top-level function');
     assert.ok(script.slice(from, end).includes('serviceTo(svc.towards)'));
+  });
+});
+
+describe('section headings', () => {
+  it('the three section titles are headings', () => {
+    const pages = [
+      buildStopArrivals(3),
+      buildStopSched([service('52')]),
+      buildStopNearby([
+        {
+          code: '10009',
+          roadName: 'Demo Ave 1',
+          description: 'Opp Blk 101',
+          lat: 1.3524,
+          lon: 103.8201,
+          distanceM: 47,
+        },
+      ]),
+    ];
+    for (const html of pages) {
+      assert.equal((html.match(/<h2 class="rt-sec">/g) ?? []).length, 1);
+      assert.ok(!html.includes('<p class="rt-sec">'));
+    }
+  });
+
+  it('stop.js draws the same headings', () => {
+    const script = readFileSync(new URL('../public/stop.js', import.meta.url), 'utf8');
+    assert.ok(script.includes('<h2 class="rt-sec">Next buses'));
+    assert.ok(script.includes('<h2 class="rt-sec">Today at this stop</h2>'));
+  });
+});
+
+describe('buildStopAbout', () => {
+  const toaPayoh: BusStop = {
+    code: '52021',
+    roadName: 'Lor 2 Toa Payoh',
+    description: 'Blk 84',
+    lat: 1.3,
+    lon: 103.8,
+  };
+
+  it('gives the full name, the services and the first and last bus', () => {
+    const html = buildStopAbout(toaPayoh, [
+      service('141', '0535', '2350'),
+      service('157', '0556', '0011'),
+      service('238', '0556', '0011'),
+    ]);
+    assert.equal(
+      html,
+      '<p class="sp-about">Bus stop 52021: Block 84, Lorong 2 Toa Payoh. 3 bus services stop here. On weekdays the first bus is 141 at 05:35 and the last is 157 at 00:11.</p>',
+    );
+  });
+
+  it('counts a time after midnight as the end of the day', () => {
+    const html = buildStopAbout(STOP, [
+      service('141', '0535', '2350'),
+      service('157', '0556', '0011'),
+    ]);
+    assert.ok(html.includes('the last is 157 at 00:11.'));
+  });
+
+  it('says one service in the singular', () => {
+    const html = buildStopAbout(STOP, [service('141', '0535', '2350')]);
+    assert.ok(html.includes('1 bus service stops here.'));
+    assert.ok(!html.includes('1 bus services'));
+  });
+
+  it('leaves out the times when none is valid', () => {
+    const html = buildStopAbout(STOP, [service('141', '', '')]);
+    assert.ok(!html.includes('On weekdays'));
+    assert.ok(html.includes('1 bus service stops here.'));
+  });
+
+  it('leaves out a missing road', () => {
+    const html = buildStopAbout({ ...STOP, roadName: '' }, []);
+    assert.equal(html, '<p class="sp-about">Bus stop 10001: Block 101.</p>');
+  });
+
+  it('gives only the name at a stop with no services', () => {
+    const html = buildStopAbout(STOP, []);
+    assert.equal(html, '<p class="sp-about">Bus stop 10001: Block 101, Demo Avenue 1.</p>');
+  });
+
+  it('escapes the name', () => {
+    const html = buildStopAbout({ ...STOP, description: 'A&B' }, []);
+    assert.ok(html.includes('A&amp;B'));
+    assert.ok(!html.includes('A&B'));
   });
 });
 

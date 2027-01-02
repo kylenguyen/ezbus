@@ -512,7 +512,7 @@ function renderArrivals() {
     ? `<div class="card">${timesOld(timesNotice({ asOf, now, heldUntil }))}${arrivalsBody(now)}</div>`
     : arrivalsBody(now);
   el.arrivals.innerHTML = `
-    <p class="rt-sec">Next buses${schedKey}</p>
+    <h2 class="rt-sec">Next buses${schedKey}</h2>
     ${body}`;
 }
 
@@ -559,7 +559,7 @@ function renderSched() {
   const holiday = holidayLine(new Date());
 
   el.sched.innerHTML = `
-    <p class="rt-sec">Today at this stop</p>
+    <h2 class="rt-sec">Today at this stop</h2>
     ${holiday ? `<p class="sp-holiday">${escape(holiday)}</p>` : ''}
     <div class="dir-toggle sp-seg" role="group" aria-label="Day of week">${seg}</div>
     <div class="card">

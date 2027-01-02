@@ -1,3 +1,4 @@
+import { fullName } from './full-names.js';
 import type { BusStop, NearbyStop, StopService, StopServiceTowards } from './types.js';
 
 /**
@@ -48,7 +49,7 @@ export const STOP_PLATE_TARGET =
 /** The arrivals wait state — placeholders only, one row for an unknown code;
  *  known stops swap it for one row per service. */
 export const STOP_ARRIVALS_TARGET =
-  '<section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><p class="rt-sec">Next buses</p><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>';
+  '<section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><h2 class="rt-sec">Next buses</h2><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>';
 
 /** Empty in the shell, exactly as the client expects to find it. */
 export const STOP_SCHED_TARGET = '<section id="sp-sched" aria-label="Today at this stop"></section>';
@@ -75,6 +76,46 @@ const daySpan = (service: StopService, day: 'wd' | 'sat' | 'sun'): string => {
   const last = fmtHHMM(service.lastBus[day]);
   if (!first && !last) return '–';
   return `${first ?? '–'} – ${last ?? '–'}`;
+};
+
+/** Minutes since midnight, with a time before 04:00 counted as next day so a
+ *  last bus after midnight sorts after one at 23:50. */
+const clockMinutes = (time: string): number => {
+  const total = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  return total < 4 * 60 ? total + 24 * 60 : total;
+};
+
+/** The stop's full name and its first and last bus, as one paragraph. */
+export const buildStopAbout = (stop: BusStop, services: StopService[]): string => {
+  const name = [fullName(stop.description), stop.roadName ? fullName(stop.roadName) : '']
+    .filter(Boolean)
+    .join(', ');
+  const sentences = [`Bus stop ${escapeHtml(stop.code)}: ${escapeHtml(name)}.`];
+  if (services.length === 1) {
+    sentences.push('1 bus service stops here.');
+  } else if (services.length > 1) {
+    sentences.push(`${services.length} bus services stop here.`);
+  }
+  let first: { no: string; time: string; at: number } | null = null;
+  let last: { no: string; time: string; at: number } | null = null;
+  for (const service of services) {
+    const firstTime = fmtHHMM(service.firstBus.wd);
+    if (firstTime !== null) {
+      const at = clockMinutes(firstTime);
+      if (!first || at < first.at) first = { no: service.serviceNo, time: firstTime, at };
+    }
+    const lastTime = fmtHHMM(service.lastBus.wd);
+    if (lastTime !== null) {
+      const at = clockMinutes(lastTime);
+      if (!last || at > last.at) last = { no: service.serviceNo, time: lastTime, at };
+    }
+  }
+  if (first && last) {
+    sentences.push(
+      `On weekdays the first bus is ${escapeHtml(first.no)} at ${first.time} and the last is ${escapeHtml(last.no)} at ${last.time}.`,
+    );
+  }
+  return `<p class="sp-about">${sentences.join(' ')}</p>`;
 };
 
 // --- the plate ----------------------------------------------------------------
@@ -139,7 +180,7 @@ export const buildStopArrivals = (count: number): string => {
   return (
     '<section id="sp-arrivals" aria-label="Next buses at this stop">' +
     '<noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>' +
-    '<p class="rt-sec">Next buses</p>' +
+    '<h2 class="rt-sec">Next buses</h2>' +
     card +
     '</section>'
   );
@@ -173,7 +214,7 @@ export const buildStopSched = (services: StopServiceTowards[]): string => {
     .join('');
   return (
     `<section id="sp-sched" aria-label="Today at this stop">` +
-    `<p class="rt-sec">First &amp; last bus</p>` +
+    `<h2 class="rt-sec">First &amp; last bus</h2>` +
     `<div class="card"><table class="sp-week">` +
     `<caption class="visually-hidden">First and last bus at this stop, by day of week</caption>` +
     `<thead><tr><th scope="col">Bus</th><th scope="col">Weekdays</th><th scope="col">Saturday</th><th scope="col">Sunday</th></tr></thead>` +
@@ -204,7 +245,7 @@ export const buildStopNearby = (nearby: NearbyStop[]): string => {
     .join('');
   return (
     `<section id="sp-nearby" aria-label="Nearby stops">` +
-    `<p class="rt-sec">Nearby stops</p>` +
+    `<h2 class="rt-sec">Nearby stops</h2>` +
     `<div class="card"><ul class="sp-nearby">${rows}</ul></div>` +
     `</section>`
   );

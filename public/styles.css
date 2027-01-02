@@ -3051,6 +3051,8 @@ h1.card-title {
 .sp-week .sp-to { text-align: left; color: var(--muted); }
 .sp-week .sp-times td { border-top: 0; padding-top: 0; }
 
+.sp-about { margin: 1rem 0 0; color: var(--muted); font-size: var(--t-2); line-height: 1.5; }
+
 /* Nearby-stop rows: the .rt-results idiom — name leads, road and distance
    trail right, the whole row one 44px link. `.rt-stops` is the route page's
    server-rendered stop list (an <ol> — the order is the route — so the
@@ -3135,6 +3137,8 @@ h1.card-title {
 h2.rt-sec {
   margin: 1.25rem 0 0.4rem;
 }
+
+.stop-main h2.rt-sec { margin: 0.75rem 0 0.3rem; }
 
 .rt-dir {
   margin: 0 0 0.75rem;

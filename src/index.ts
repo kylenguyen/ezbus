@@ -36,6 +36,7 @@ import {
   STOP_NEARBY_TARGET,
   STOP_PLATE_TARGET,
   STOP_SCHED_TARGET,
+  buildStopAbout,
   buildStopArrivals,
   buildStopJsonLd,
   buildStopNearby,
@@ -664,7 +665,10 @@ app.get('/stop/:code', (req, res) => {
       .replace(STOP_PLATE_TARGET, buildStopPlate(stop, stops.oppositeOf(stop.code)))
       .replace(STOP_ARRIVALS_TARGET, buildStopArrivals(routes.servicesAt(stop.code).length))
       .replace(STOP_SCHED_TARGET, buildStopSched(stopServices(stop.code)))
-      .replace(STOP_NEARBY_TARGET, buildStopNearby(nearby) + buildStopJsonLd(stop));
+      .replace(
+        STOP_NEARBY_TARGET,
+        buildStopAbout(stop, routes.servicesAt(stop.code)) + buildStopNearby(nearby) + buildStopJsonLd(stop),
+      );
   }
   if (status === 404) {
     html = html.replace(STOP_TITLE_TAG, '<title>no such stop · ezbus</title>');
