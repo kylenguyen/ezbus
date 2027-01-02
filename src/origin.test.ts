@@ -554,38 +554,38 @@ describe('shouldRelocateOnFocus', () => {
 
 describe('taglineFor', () => {
   it('says nearest you in gps mode', () => {
-    assert.equal(origin.taglineFor(GPS_RECORD), 'Stops nearest you · live bus timing from LTA');
+    assert.equal(origin.taglineFor(GPS_RECORD), 'live at stops near you');
   });
 
   // Behind the intro and on the dismissal gate there is no board on screen, so
-  // "stops nearest you" would describe something absent in a mode nothing has been
+  // "stops near you" would describe something absent in a mode nothing has been
   // granted for — the claim `chipState` already refuses to make for the same state.
   it('claims no mode before a door is taken', () => {
-    assert.equal(origin.taglineFor(null), 'Any stop in Singapore · live bus timing from LTA');
-    assert.equal(origin.taglineFor(null).includes('nearest you'), false);
+    assert.equal(origin.taglineFor(null), 'live at every stop');
+    assert.equal(origin.taglineFor(null).includes('near you'), false);
   });
 
-  // The long name, not the short label: the tagline has a line to itself, which
-  // is the whole reason `Place` carries two strings.
+  // The long name, not the short label: the tagline has room to say where the
+  // board actually is, which is the whole reason `Place` carries two strings.
   it('names the address in place mode', () => {
-    assert.equal(
-      origin.taglineFor(PLACE_RECORD),
-      'Stops near 155 Lorong 1 Toa Payoh · live bus timing from LTA',
-    );
+    assert.equal(origin.taglineFor(PLACE_RECORD), 'live at stops near 155 Lorong 1 Toa Payoh');
   });
 
   // Both clauses, always. The demo notice used to overwrite this sentence and
   // latch, so the origin clause never came back for the rest of the session; now
   // the two are composed and the contradiction is impossible to construct.
   it('keeps the origin clause in mock mode', () => {
-    assert.equal(origin.taglineFor(GPS_RECORD, true), 'Stops nearest you · demo timings, not live');
+    assert.equal(
+      origin.taglineFor(GPS_RECORD, true),
+      'demo timings, not live, at stops near you',
+    );
     assert.equal(
       origin.taglineFor(PLACE_RECORD, true),
-      'Stops near 155 Lorong 1 Toa Payoh · demo timings, not live',
+      'demo timings, not live, at stops near 155 Lorong 1 Toa Payoh',
     );
     assert.equal(
       origin.taglineFor(null, true),
-      'Any stop in Singapore · demo timings, not live',
+      'demo timings, not live, at every stop',
     );
   });
 
@@ -594,7 +594,7 @@ describe('taglineFor', () => {
   it('reads an absent mock flag as live', () => {
     for (const record of [GPS_RECORD, PLACE_RECORD, null]) {
       assert.equal(origin.taglineFor(record), origin.taglineFor(record, false));
-      assert.match(origin.taglineFor(record), /live bus timing from LTA$/);
+      assert.match(origin.taglineFor(record), /^live at /);
     }
   });
 
@@ -1164,7 +1164,7 @@ describe('placeFromRow', () => {
     });
     assert.equal(postalOnly.label, 'S310155');
     // No street to describe, so the name is the label rather than an empty
-    // tagline reading "Stops near , live from LTA".
+    // tagline reading "live at stops near ,".
     assert.equal(postalOnly.name, 'S310155');
   });
 

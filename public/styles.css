@@ -225,9 +225,10 @@ main {
    `flex: none` for the same reason `#origin-chip` gets `min-width: 0`: they share a
    360px row and only one of the two is allowed to give way, and it is not this one.
 
-   `.wordmark` rides every wordmark rule: on stop.html the mark is a <p>, because
-   that page's h1 is the stop name on the plate (see h1.card-title in the stop-page
-   section below), and two h1s would make the heading ambiguous to everyone. */
+   `.wordmark` rides every wordmark rule: on stop.html and index.html the mark is a
+   <p>, because the page's h1 is the stop name on the plate (see h1.card-title in
+   the stop-page section below) or the start of the line below the wordmark, and two
+   h1s would make the heading ambiguous to everyone. */
 h1,
 .wordmark {
   margin: 0;
@@ -276,9 +277,13 @@ h1 a:focus-visible,
   font-size: var(--t-2);
 }
 
+/* The page's heading is the first words of this line, in the line's own type:
+   it says what the page is without taking height from the board. */
+.tagline h1 { display: inline; margin: 0; color: inherit; font: inherit; letter-spacing: normal; }
+
 /* Amber, because "not live" is worth a colour. Not bold: this is a mode the page is
    in for its whole session, and bold at the top of the page read as an error. */
-.tagline.mock {
+.tagline .mock {
   color: var(--standing);
 }
 

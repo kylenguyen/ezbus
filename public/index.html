@@ -22,6 +22,7 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://ezbus.sg/" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ezbus","alternateName":"ezbus.sg","url":"https://ezbus.sg/"}</script>
     <!-- Fetched in parallel with app.js, which imports them, rather than after: a module
          runs only once every import has arrived, and an import is discovered only once
          app.js has downloaded, so an unlisted one costs a serial round trip before the
@@ -74,11 +75,14 @@
              anywhere in the product, and a logo that is tappable on one page and inert
              on another is the kind of inconsistency people only notice by failing. From
              the board this is a self-link, which is what reloads a session back to the
-             top-level view. -->
-        <h1><a href="/" aria-label="ezbus — back to the arrivals board"><span class="mark-ez">ez</span><span>bus</span></a></h1>
+             top-level view.
+
+             The wordmark is a paragraph, not the page heading: the page's one `h1` is
+             the opening words of the line below it. -->
+        <p class="wordmark"><a href="/" aria-label="ezbus — back to the arrivals board"><span class="mark-ez">ez</span><span>bus</span></a></p>
         <!-- Not a search button: it names the door the board is ranked from and
              opens the panel that changes it. The label is short on purpose — it
-             shares this row with the h1 on a 360 px phone and `.ghost` does not
+             shares this row with the wordmark on a 360 px phone and `.ghost` does not
              wrap — so the long description lives in aria-label. Both are
              overwritten by `renderChip()`; the gps wording is here because it is
              the common state and the markup should not read as a placeholder. -->
@@ -93,7 +97,7 @@
           Near you ▾
         </button>
       </div>
-      <p class="tagline" id="tagline">Stops nearest you · live bus timing from LTA</p>
+      <div class="tagline"><h1>Singapore bus timing</h1> · <span id="tagline">live at stops near you</span></div>
     </header>
 
     <main>

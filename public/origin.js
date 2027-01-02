@@ -272,45 +272,40 @@ export function shouldRelocateOnFocus(origin, lastLoc, now) {
 // --- copy ---------------------------------------------------------------
 
 /**
- * The masthead tagline: where the board is ranked from, and where its timings come
- * from. Both clauses, always — which is the change.
+ * The second half of the masthead line: where the board is ranked from, and
+ * whether its timings are live. The heading before it says what the page is.
  *
- * The two claims must not race: "demo data" contradicts "live from LTA". That used
- * to be a guard in `app.js`, which overwrote this sentence with the mock warning
- * and latched so it could never be overwritten back — so the demo notice
- * permanently destroyed the only line saying where the board was. Taking `mock` as
- * an input makes the contradiction impossible by construction instead: there is
- * one sentence, it is composed here, and no caller can produce half of it.
+ * The two claims must not race: "demo timings" contradicts "live". Taking `mock`
+ * as an input makes the contradiction impossible by construction: there is one
+ * sentence, it is composed here, and no caller can produce half of it.
  *
  * `mock` is read for truthiness rather than compared to `true`. The lenient
- * reading is the safe one here — an omitted argument keeps the wording every
- * existing caller already gets, and the failure it risks is claiming demo data
- * when there is none, which is visible on the first load rather than a silent
- * false claim of live data.
+ * reading is the safe one here — an omitted argument keeps the live wording, and
+ * the failure it risks is claiming demo data when there is none, which is visible
+ * on the first load rather than a silent false claim of live data.
  *
  * @param {object | null} origin
  * @param {unknown} [mock] whether the board's timings are synthetic
  * @returns {string}
  */
 export function taglineFor(origin, mock) {
-  // The long name, not the label: the tagline has a line to itself, so this is
-  // one of the two places with room to say where the board actually is.
+  // The long name, not the label: the tagline has room to say where the board
+  // actually is, which the short label in the chip does not.
   const where =
     origin?.mode === 'place'
-      ? `Stops near ${origin.name}`
+      ? `stops near ${origin.name}`
       : origin?.mode === 'gps'
-        ? 'Stops nearest you'
+        ? 'stops near you'
         : // No door taken yet — behind the intro, and on the dismissal gate. "Stops
-          // nearest you" over a page with no board describes something that is not
-          // on screen, in a mode nothing has been granted for: the same claim
+          // near you" over a page with no board describes something that is not on
+          // screen, in a mode nothing has been granted for: the same claim
           // `chipState` already refuses to make.
-          'Any stop in Singapore';
+          'every stop';
 
-  // The provenance, which is the one thing worth saying before a door is chosen
-  // and is true either way. It stops naming LTA in mock mode because in mock mode
-  // none of it came from LTA; the wording is what a rider needs to know about the
-  // numbers, not what a deploy needs to know about its configuration.
-  return mock ? `${where} · demo timings, not live` : `${where} · live bus timing from LTA`;
+  // It says "live" or "demo" and never names LTA in mock mode, because in mock
+  // mode none of it came from LTA; the wording is what a rider needs to know
+  // about the numbers, not what a deploy needs to know about its configuration.
+  return mock ? `demo timings, not live, at ${where}` : `live at ${where}`;
 }
 
 /**
