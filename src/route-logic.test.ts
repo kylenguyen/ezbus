@@ -639,6 +639,42 @@ describe('arrivalsParams', () => {
   });
 });
 
+describe('pickerPlan', () => {
+  it('shows only the first and last stops when no stop is chosen', () => {
+    assert.deepEqual(route.pickerPlan(D1_STOPS, -1), [
+      { kind: 'stop', index: 0 },
+      { kind: 'fold', count: 10, startIndex: 1 },
+      { kind: 'stop', index: 11 },
+    ]);
+  });
+
+  it('keeps four stops before the current one and two after', () => {
+    const stops = Array.from({ length: 30 }, (_, i) => ({ code: String(10000 + i) }));
+    assert.deepEqual(route.pickerPlan(stops, 15), [
+      { kind: 'stop', index: 0 },
+      { kind: 'fold', count: 10, startIndex: 1 },
+      ...[11, 12, 13, 14, 15, 16, 17].map((index) => ({ kind: 'stop', index })),
+      { kind: 'fold', count: 11, startIndex: 18 },
+      { kind: 'stop', index: 29 },
+    ]);
+  });
+
+  it('opens one fold and leaves the other folded', () => {
+    const stops = Array.from({ length: 30 }, (_, i) => ({ code: String(10000 + i) }));
+    const plan = route.pickerPlan(stops, 15, new Map([[1, 10]]));
+    assert.deepEqual(
+      plan.filter((row: any) => row.kind === 'fold'),
+      [{ kind: 'fold', count: 11, startIndex: 18 }],
+    );
+    assert.deepEqual(plan.slice(0, 18).map((row: any) => row.index), stops.slice(0, 18).map((_, i) => i));
+  });
+
+  it('leaves a short route whole and survives an empty one', () => {
+    assert.equal(route.pickerPlan(D1_STOPS.slice(0, 4), -1).every((row: any) => row.kind === 'stop'), true);
+    assert.deepEqual(route.pickerPlan([], -1), []);
+  });
+});
+
 describe('foldPlan', () => {
   it('folds a run of three or more into one row that names its splice', () => {
     const plan = route.foldPlan(D1_STOPS, [0, 4, 5, 6, 7, 8, 9, 10, 11]);

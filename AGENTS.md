@@ -391,7 +391,9 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 - [public/route.js](public/route.js) — glue only, the `app.js` bargain, with
   every rule in [public/route-logic.js](public/route-logic.js). One key of its
   own (`bus-route.anchor.v1`); reads `origin.v1` and `loc.v1`; reads and writes
-  `pins.v1`. Upstream cost: the anchored window is one ≤ 5-code arrivals call
+  `pins.v1`. The picker never opens on the whole route: `pickerPlan` folds it to
+  the two ends, or for Change to the window around the current stop, and search
+  still covers every stop. Upstream cost: the anchored window is one ≤ 5-code arrivals call
   per 30 s, and the picker one 1-code call per 30 s for its "next from the first
   stop" line. The home-screen offer stores nothing — "Not now" lasts the page
   view

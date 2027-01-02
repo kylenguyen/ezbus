@@ -31,6 +31,18 @@ describe('route page view', () => {
     assert.ok(!/\breturn stop\b/.test(code));
   });
 
+  it('folds the picker list but searches every stop', () => {
+    const list = withoutComments(fn('renderPickerList'));
+    assert.ok(list.includes('pickerPlan(stops, currentIdx, pickerExpanded)'));
+    assert.ok(list.includes('searchStops(stops, query)'));
+    assert.ok(list.includes('pickRows = stops;'), 'data-pick is the stop’s own index');
+  });
+
+  it('starts the picker folded for Change and for the other direction', () => {
+    assert.ok(fn('enterChange').includes('pickerExpanded = new Map()'));
+    assert.ok(fn('onDirTap').includes('if (idx !== dirIndex) pickerExpanded = new Map()'));
+  });
+
   it('keeps focus on the direction buttons', () => {
     const head = fn('renderHead');
     assert.ok(head.includes('document.activeElement'));

@@ -43,6 +43,7 @@ import {
   isPinnedCode,
   markTarget,
   parseServicePath,
+  pickerPlan,
   readAnchors,
   readPinList,
   rememberAnchor,
@@ -109,6 +110,12 @@ let notices = [];
 let dirNotice = '';
 /** Folds spliced open: startIndex → count. Cleared when the anchor or direction changes. */
 let expanded = new Map();
+/**
+ * The picker's own opened folds, same shape. Apart from `expanded` because the
+ * keep chip must bring the window back exactly as it was. Cleared when Change
+ * opens or the direction changes.
+ */
+let pickerExpanded = new Map();
 /** The direction the Change morph must restore if the keep chip cancels it. */
 let changeDirIndex = 0;
 
@@ -985,9 +992,10 @@ function renderNext() {
 }
 
 /**
- * The picker's list — full spine, or search results replacing it. `pickRows`
- * and the markup are written in this one synchronous block; rows commit by
- * `data-pick` index into that array and nothing else.
+ * The picker's list — the folded spine, or search results replacing it.
+ * `pickRows` and the markup are written in this one synchronous block; rows
+ * commit by `data-pick` index into that array and nothing else. `pickRows`
+ * holds every stop, folded or not, so the index is the stop's own.
  */
 function renderPickerList() {
   const list = el.body.querySelector('#rt-list');
@@ -1003,15 +1011,25 @@ function renderPickerList() {
   const currentIdx = current ? indexOfStop(stops, current) : -1;
 
   if (hits === null) {
-    // No query worth searching: the full route, every row tappable.
+    // No query worth searching: the route with its long runs folded.
     pickRows = stops;
     list.hidden = false;
     results.hidden = true;
     results.innerHTML = '';
-    const roads = roadLabels(stops, stops.map((_, index) => index));
-    list.innerHTML = stops
-      .map((stop, index) => {
-        const road = roads[index] ? `<li class="road">${escape(roads[index])}</li>` : '';
+    const plan = pickerPlan(stops, currentIdx, pickerExpanded);
+    const shown = plan.filter((row) => row.kind === 'stop').map((row) => row.index);
+    const labels = roadLabels(stops, shown);
+    const roads = new Map(shown.map((index, i) => [index, labels[i]]));
+    list.innerHTML = plan
+      .map((row) => {
+        if (row.kind === 'fold') {
+          return `<li class="fold"><button type="button" class="fold-btn"
+            data-fold="${row.startIndex}" data-count="${row.count}">
+            <b>${row.count} stops</b> — show</button></li>`;
+        }
+        const index = row.index;
+        const stop = stops[index];
+        const road = roads.get(index) ? `<li class="road">${escape(roads.get(index))}</li>` : '';
         if (index === currentIdx) {
           return `${road}<li class="here pick" data-pick="${index}"><a class="pick-link" href="${pickHref(stop)}" rel="nofollow">
             <span class="cur-tag">current</span><strong>${escape(stop.description)}</strong></a></li>`;
@@ -1224,6 +1242,7 @@ function updateLocDoor() {
 
 function enterChange() {
   changeDirIndex = dirIndex;
+  pickerExpanded = new Map();
   mode = 'picker';
   hat = 'change';
   renderAll();
@@ -1246,6 +1265,8 @@ function onDirTap(target) {
   if (idx < 0) return;
   const targetDir = route.directions[idx];
   dirNotice = '';
+  // Folds are indices into one direction's list; they mean nothing in the other.
+  if (idx !== dirIndex) pickerExpanded = new Map();
 
   if (mode === 'anchored') {
     if (idx === dirIndex) return;
@@ -1380,8 +1401,17 @@ function onAction(event) {
 
   const fold = event.target.closest('[data-fold]');
   if (fold) {
-    expanded = new Map(expanded);
-    expanded.set(Number(fold.dataset.fold), Number(fold.dataset.count));
+    const start = Number(fold.dataset.fold);
+    const count = Number(fold.dataset.count);
+    if (mode === 'picker' || mode === 'guard') {
+      // The list alone, so the search box is not rebuilt. The tapped button is
+      // gone after this; focus moves to the first stop it was hiding.
+      pickerExpanded = new Map(pickerExpanded).set(start, count);
+      renderPickerList();
+      el.body.querySelector(`[data-pick="${start}"] .pick-link`)?.focus({ preventScroll: true });
+      return;
+    }
+    expanded = new Map(expanded).set(start, count);
     renderBody();
     return;
   }

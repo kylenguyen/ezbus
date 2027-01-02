@@ -610,6 +610,26 @@ export function foldPlan(stops, keepIndices) {
   return rows;
 }
 
+/**
+ * The picker's row plan: the same folds as the anchored window, so a rider who
+ * has not chosen a stop is not handed sixty of them at once. With no current
+ * stop only the termini show; the Change morph passes its current stop and
+ * keeps the window around it (4 before, 2 after). Search is not folded — it
+ * reads the full list, never this plan.
+ *
+ * @param {Array<object> | null | undefined} stops one direction's stops, in order
+ * @param {number} currentIdx the current stop's index, or -1 for none
+ * @param {Iterable<[number, number]>} [opened] folds tapped open, startIndex → count
+ * @returns {ReturnType<typeof foldPlan>}
+ */
+export function pickerPlan(stops, currentIdx, opened = []) {
+  const keep = [...(windowFor(stops, currentIdx)?.keepIndices ?? [])];
+  for (const [start, count] of opened) {
+    for (let i = start; i < start + count; i += 1) keep.push(i);
+  }
+  return foldPlan(stops, keep);
+}
+
 // --- arrivals -----------------------------------------------------------------------------
 
 /**
