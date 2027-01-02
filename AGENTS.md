@@ -396,6 +396,7 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   stop" line. The home-screen offer stores nothing — "Not now" lasts the page
   view
 - [src/index.ts](src/index.ts) — Express routes, input validation, static files; unknown stops, buses and addresses answer 404 with an ezbus page, and 503 while either list is empty
+- [src/home-page.ts](src/home-page.ts) — the homepage's server-rendered links to interchanges and long routes; it picks them by number of services and number of stops, because the data says nothing about popularity
 - [src/stops.ts](src/stops.ts) — the whole stop list in memory; linear-scan
   nearest-neighbour, refreshed daily. A few thousand rows, so no index and no
   database. Keep it that way. It has **no `search()` any more** — the finder

@@ -6,6 +6,12 @@ import { arrivalsForMany, type StopArrivals } from './arrivals.js';
 import { BUSES_LIST_TARGET, buildBusesIndex } from './buses-page.js';
 import { config, mockMode } from './config.js';
 import { finderLinks } from './finder-links.js';
+import {
+  HOME_LINKS_TARGET,
+  buildHomeLinks,
+  pickInterchanges,
+  pickServices,
+} from './home-page.js';
 import { upstreamStats } from './lta.js';
 import { pageStatus } from './page-status.js';
 import { PlaceIndex } from './places.js';
@@ -590,6 +596,12 @@ const ROUTE_OG_URL_TAG = '<meta property="og:url" content="https://ezbus.sg/bus"
  */
 const BUSES_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'buses.html'), 'utf8');
 
+/**
+ * The homepage shell. Its #home-links target lives with its builder in
+ * home-page.ts, where a unit test pins it to the shell.
+ */
+const HOME_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', 'index.html'), 'utf8');
+
 /** The generic 404 page for any address that matches no route or asset. */
 const NOT_FOUND_SHELL = readFileSync(path.join(import.meta.dirname, '..', 'public', '404.html'), 'utf8');
 
@@ -774,6 +786,48 @@ app.get('/buses', (_req, res) => {
       };
     });
     html = html.replace(BUSES_LIST_TARGET, buildBusesIndex(rows));
+  }
+  res.set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
+});
+
+/** Filled homepage, memoised against the two indexes' load times. */
+let homeHtml = '';
+let homeStopsLoadedAt: Date | null = null;
+let homeRoutesLoadedAt: Date | null = null;
+
+/**
+ * The homepage with its server-rendered links to interchanges and long routes.
+ * The filled page is kept between requests and rebuilt only when either index
+ * reloads, the same bargain as the sitemap. While either list is still empty
+ * the shell goes out as it is, and its client script shows the board.
+ */
+app.get('/', (_req, res) => {
+  let html = HOME_SHELL;
+  if (stops.size > 0 && routes.size > 0) {
+    if (stops.loadedAt !== homeStopsLoadedAt || routes.loadedAt !== homeRoutesLoadedAt) {
+      const interchanges = pickInterchanges(
+        stops.all().map((stop) => ({
+          code: stop.code,
+          description: stop.description,
+          serviceCount: routes.servicesAt(stop.code).length,
+        })),
+      );
+      const services = pickServices(
+        routes.all().map((service) => ({
+          serviceNo: service.serviceNo,
+          stopCount: [...service.directions.values()].reduce(
+            (sum, direction) => sum + direction.stops.length,
+            0,
+          ),
+        })),
+      );
+      homeHtml = HOME_SHELL.replace(HOME_LINKS_TARGET, () =>
+        buildHomeLinks(interchanges, services),
+      );
+      homeStopsLoadedAt = stops.loadedAt;
+      homeRoutesLoadedAt = routes.loadedAt;
+    }
+    html = homeHtml;
   }
   res.set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(html);
 });

@@ -1785,6 +1785,12 @@ input[type='search']::-webkit-search-cancel-button {
 
 /* --- footer --- */
 
+/* Links to bus interchanges and long routes, filled by the server. */
+.home-links { max-width: 46rem; margin: 2rem auto 0; width: 100%; }
+.home-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.home-chips a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--accent); font-size: var(--t-2); font-weight: 600; text-decoration: none; }
+.home-chips a:active { background: var(--surface-2); }
+
 /* --- FAQ ---
    Inert static prose between the board and the footer; app.js never touches it.
    Raised-surface rule applies: each row carries the 1px `--border` because in
