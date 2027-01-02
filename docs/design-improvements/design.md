@@ -80,7 +80,7 @@ A refusal never removes pins from the screen; the message sits above them. The `
 
 ## Reach
 
-- Walking time is distance / 80 m per minute, as the cards already print. A bus that comes sooner than the walk is greyed, and the next bus says `Too soon` where the crowding label would be. Nothing is marked at a stop the rider is standing at, or with no distance.
+- Walking time is distance / 80 m per minute, as the cards already print. A bus that comes sooner than the walk is greyed, and the next bus says `Likely miss` where the crowding label would be. Nothing is marked at a stop the rider is standing at, or with no distance.
 - Beyond 5 km there is no walking time. When the nearest stop that is not pinned is beyond 5 km, the unpinned cards are dropped and the page offers the address search. Mock mode is exempt, because its stops are few.
 
 ## Cards

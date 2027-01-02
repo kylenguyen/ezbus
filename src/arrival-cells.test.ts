@@ -43,7 +43,7 @@ describe('etaCell', () => {
   it('marks a bus that leaves before the walk is over', () => {
     const tooSoon = cells.etaCell(LEAD, 0, NOW, 6);
     assert.ok(tooSoon.includes('class="eta eta-lead too-soon"'), tooSoon);
-    assert.ok(tooSoon.includes('<span class="eta-load">Too soon</span>'), tooSoon);
+    assert.ok(tooSoon.includes('<span class="eta-load">Likely miss</span>'), tooSoon);
     assert.equal(tooSoon.includes('load-sea'), false, tooSoon);
     assert.equal(cells.etaCell(LEAD, 0, NOW, 4), cells.etaCell(LEAD, 0, NOW));
   });

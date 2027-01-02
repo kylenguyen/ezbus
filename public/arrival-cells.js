@@ -61,7 +61,7 @@ export function etaCell(bus, index, now, walkMins = 0) {
   const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
   const load =
     lead && tooSoon
-      ? '<span class="eta-load">Too soon</span>'
+      ? '<span class="eta-load">Likely miss</span>'
       : label
         ? `<span class="eta-load load-${escapeHtml(bus.load.toLowerCase())}" title="${escapeHtml(
             LOAD_TITLE[bus.load],
