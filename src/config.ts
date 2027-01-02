@@ -6,6 +6,10 @@ const num = (raw: string | undefined, fallback: number) => {
 export const config = {
   port: num(process.env.PORT, 8080),
 
+  // Unset => every interface, which the container needs. The test copy on as1
+  // sets 127.0.0.1 so that only its HTTPS proxy can reach it.
+  bindHost: process.env.BIND_HOST?.trim() || undefined,
+
   // Absent key => mock mode. The board stays fully usable so the thing can be
   // built, deployed and demoed before DataMall approves the account.
   accountKey: process.env.LTA_ACCOUNT_KEY?.trim() || null,

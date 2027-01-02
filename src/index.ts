@@ -864,7 +864,7 @@ app.use((req, res, next) => {
   res.status(404).set('Cache-Control', STATIC_CACHE_CONTROL).type('html').send(NOT_FOUND_SHELL);
 });
 
-const server = app.listen(config.port, () => {
+const server = app.listen({ port: config.port, host: config.bindHost }, () => {
   console.log(`bus board listening on :${config.port}${mockMode ? ' [MOCK MODE]' : ''}`);
   if (mockMode) {
     console.warn('LTA_ACCOUNT_KEY is not set — serving synthetic stops and timings.');
