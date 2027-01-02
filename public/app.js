@@ -23,6 +23,7 @@
 
 import {
   ADDRESS_DOOR_LABEL,
+  asOfFrom,
   boardParams,
   chipState,
   commitDecision,
@@ -34,26 +35,41 @@ import {
   foldRowCopy,
   gateMessageFor,
   gateState,
+  hasScheduled,
   HINT_COPY,
   HINT_DISMISS_LABEL,
   hintDecision,
+  HOLD_MS,
   introVariant,
   isIncoming,
-  minutesUntil,
+  linkRow,
   moveActive,
   noStopsMessage,
   originCoord,
   originsState,
+  outOfReachMessage,
   pinFold,
+  pinsGate,
   placeFromRow,
   readOriginRecord,
   readRecents,
+  REFRESH_ON_VIEW_MS,
   refusalCopy,
   rememberRecent,
+  RETURN_KEY,
+  returnTarget,
+  SCHEDULED_KEY,
   SEARCH_DEBOUNCE_MS,
+  serviceFold,
   shouldRelocateOnFocus,
   taglineFor,
+  timesNotice,
+  upcomingBuses,
+  walkFor,
+  withinReach,
 } from './origin.js';
+import { etaCells, serviceTo, timesOld } from './arrival-cells.js';
+import { noBusesMessage } from './stop-logic.js';
 import { VEHICLE, vehicleIcon } from './vehicle-marks.js';
 
 const PINS_KEY = 'bus-board.pins.v1';
@@ -108,6 +124,7 @@ const MOVED_M = 200; // re-rank the board once the live fix differs by this much
 const WAIT_HATCH_MS = 3_000;
 /** Enough to fill a phone's first screenful, so the wait has the board's shape. */
 const SKELETON_CARDS = 3;
+const wideBoard = window.matchMedia('(min-width: 40rem)');
 
 const el = {
   originChip: document.getElementById('origin-chip'),
@@ -125,6 +142,7 @@ const el = {
   coach: document.getElementById('coach'),
   coachText: document.getElementById('coach-text'),
   coachDismiss: document.getElementById('coach-dismiss'),
+  schedKey: document.getElementById('sched-key'),
   board: document.getElementById('board'),
   status: document.getElementById('status'),
   tagline: document.getElementById('tagline'),
@@ -212,6 +230,14 @@ let foldPrev = null;
  * right answer anyway, and a setting would be a setting (AGENTS.md).
  */
 let foldOpen = false;
+/** Stop codes whose long service list the rider has unfolded. In memory only. */
+const openServices = new Set();
+/**
+ * The card the rider left before following a link, waiting for the first paint
+ * that contains it. `null` once restored or dropped by a touch, scroll or key.
+ * @type {{code: string, top: number} | null}
+ */
+let returnPending = null;
 /**
  * The intro has been put on screen this session. Nothing is persisted about it —
  * the dialog's job is done the moment a door is chosen, and a door being chosen
@@ -239,6 +265,10 @@ let introDoorTaken = false;
  */
 let hintDecided = false;
 const visible = new Set();
+/** Whether the timetable legend has been shown; it latches until the board resets. */
+let schedKeyShown = false;
+/** The shared timer for refreshing cards that scrolled into view with old times. */
+let viewRefreshTimer = null;
 
 // --- storage ------------------------------------------------------------
 
@@ -322,6 +352,22 @@ function write(key, value) {
   } catch {
     // Private browsing with storage blocked: this session still works, it just
     // will not be remembered next time.
+  }
+}
+
+function readSession(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function removeSession(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Storage blocked: there is nothing to forget.
   }
 }
 
@@ -486,76 +532,26 @@ function showSkeleton() {
   if (el.board.children.length > 0) return;
   el.board.innerHTML = SKELETON_CARD.repeat(SKELETON_CARDS);
   shellSignature = '';
+  packCards();
 }
 
 /**
  * Takes placeholders off screen, and only placeholders — the test is for a skeleton
  * in the DOM rather than for an empty `board` array, because a real board and a
  * blanked-but-remembered one both leave that array full.
+ *
+ * Deliberately not `resetBoard()`: a wait's hatch can clear the skeleton before the
+ * first board paints, and the fold state restored from a return target belongs to
+ * that board, not to the placeholder it is replacing. Origin changes still reset
+ * through `resetBoard()`.
  */
 function clearSkeleton() {
-  if (el.board.querySelector('.skeleton')) resetBoard();
+  if (!el.board.querySelector('.skeleton')) return;
+  el.board.innerHTML = '';
+  shellSignature = '';
 }
 
 // --- rendering ----------------------------------------------------------
-
-const LOAD_LABEL = { SEA: 'Seats', SDA: 'Standing', LSD: 'Crowded' };
-const LOAD_TITLE = {
-  SEA: 'Seats available',
-  SDA: 'Standing room available',
-  LSD: 'Limited standing — crowded',
-};
-
-/**
- * One arrival: minutes, and on the next bus its crowding as well.
- *
- * The crowding label is the lead column's alone. Three of them per service meant
- * nine on a card, all at the same weight, so the one number a commuter is actually
- * deciding on — the next bus — competed with eight others for the same glance; and
- * how full a bus will be in twenty minutes is a guess dressed as data anyway. The
- * width that frees goes to the lead number, which is the thing being read at arm's
- * length. Columns two and three are for "is it worth waiting", which minutes answer
- * on their own.
- *
- * The empty lead cell keeps its reserved label height so a service with no crowding
- * data does not sit a line taller than its neighbours.
- *
- * `now` is handed in rather than read here: the row's vehicle mark asks the same clock
- * question through `isIncoming`, and two reads either side of a minute boundary would put a
- * moving mark next to a number that says four minutes.
- */
-function renderEta(bus, index, now) {
-  const lead = index === 0;
-  const classes = ['eta'];
-  if (lead) classes.push('eta-lead');
-
-  if (!bus || !bus.estimatedArrival) {
-    return `<div class="${classes.join(' ')} eta-empty">
-      <span class="eta-value">–</span>${lead ? '<span class="eta-load"></span>' : ''}
-    </div>`;
-  }
-
-  const mins = minutesUntil(bus.estimatedArrival, now);
-  if (mins <= 1) classes.push('arriving');
-  if (!bus.monitored) classes.push('scheduled');
-
-  const value =
-    mins <= 0
-      ? '<span class="eta-value">Arr</span>'
-      : `<span class="eta-value">${mins}${lead ? '<span class="eta-unit">min</span>' : ''}</span>`;
-
-  const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
-  const load = label
-    ? `<span class="eta-load load-${escape(bus.load.toLowerCase())}" title="${escape(
-        LOAD_TITLE[bus.load],
-      )}">${escape(label)}</span>`
-    : lead
-      ? '<span class="eta-load"></span>'
-      : '';
-
-  const title = bus.monitored ? '' : ' title="Scheduled timing — bus not currently tracked"';
-  return `<div class="${classes.join(' ')}"${title}>${value}${load}</div>`;
-}
 
 /** Vehicle facts that belong to the service line, tucked under its number. */
 function renderTags(bus, now) {
@@ -576,35 +572,48 @@ function renderTags(bus, now) {
 }
 
 function renderServices(stop) {
+  const now = Date.now();
   if (stop.services === null) return '<p class="card-msg">Timings unavailable — will retry.</p>';
+  // Without an observer every card is refreshed; with one, only visible cards are
+  // asked for, so off-screen cards that merely aged must not claim to be retrying.
+  const notice =
+    observer === null || visible.has(stop.code)
+      ? timesOld(timesNotice({ asOf: stop.asOf, now, heldUntil: stop.heldUntil }))
+      : '';
   if (stop.services.length === 0) {
-    return '<p class="card-msg">No buses at this hour.</p>';
+    const message = noBusesMessage({ firstBuses: stop.firstBuses, now: new Date(now) });
+    return `${notice}<p class="card-msg">${escape(message)}</p>`;
   }
 
-  // One clock read for the whole card, passed to every cell that needs it: the numbers and
-  // the marks answer the same question, and two reads a millisecond apart could answer it
-  // differently at a minute boundary.
-  const now = Date.now();
-
-  const rows = stop.services
-    .map(
-      (service) => `
+  const expanded = openServices.has(stop.code);
+  const fold = serviceFold(stop.services, expanded);
+  const rows = fold.shown
+    .map((service) => {
+      const first = upcomingBuses(service.buses, now)[0];
+      return `
       <li class="service">
         <div class="service-id">
           <a class="service-no" href="/bus/${encodeURIComponent(service.serviceNo)}?stop=${escape(stop.code)}">${escape(service.serviceNo)}</a>
-          ${renderTags(service.buses[0], now)}
+          ${renderTags(first, now)}
         </div>
-        ${renderEta(service.buses[0], 0, now)}
-        ${renderEta(service.buses[1], 1, now)}
-        ${renderEta(service.buses[2], 2, now)}
-      </li>`,
-    )
+        ${etaCells(service.buses, now, walkFor(stop, origin))}
+        ${serviceTo(service.towards)}
+      </li>`;
+    })
     .join('');
+  const more = fold.label
+    ? `
+    <button class="more" type="button" data-more="${escape(stop.code)}" aria-expanded="${expanded}">${escape(fold.label)}${
+      fold.hidden.length > 0
+        ? `<span class="more-list">${escape(fold.hidden.join(' '))}</span>`
+        : ''
+    }</button>`
+    : '';
 
-  return `<div class="services-head" aria-hidden="true">
+  return `${notice}<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
-    <ul class="services">${rows}</ul>`;
+    <ul class="services">${rows}</ul>${more}`;
 }
 
 const observer =
@@ -613,8 +622,22 @@ const observer =
         (entries) => {
           for (const entry of entries) {
             const { code } = entry.target.dataset;
-            if (entry.isIntersecting) visible.add(code);
-            else visible.delete(code);
+            if (entry.isIntersecting) {
+              visible.add(code);
+              const stop = board.find((s) => s.code === code);
+              const now = Date.now();
+              if (stop && typeof stop.asOf === 'number' && now - stop.asOf > REFRESH_ON_VIEW_MS) {
+                stop.heldUntil = now + HOLD_MS;
+                paintBodies();
+                packCards();
+                if (viewRefreshTimer === null) {
+                  viewRefreshTimer = setTimeout(() => {
+                    viewRefreshTimer = null;
+                    void refreshArrivals();
+                  }, 250);
+                }
+              }
+            } else visible.delete(code);
           }
         },
         // Count a card as visible slightly before it scrolls in, so its timings
@@ -641,7 +664,7 @@ function foldRow(pinnedStops, open) {
   const { label, action } = foldRowCopy(pinnedStops.length, nearest, open);
   return `
       <button class="pin-fold" type="button" data-fold aria-expanded="${open}">
-        <span class="pin-fold-star" aria-hidden="true">★</span>
+        <span class="pin-fold-star ic ic-star" aria-hidden="true"></span>
         <span class="pin-fold-label">${escape(label)}</span>
         <span class="pin-fold-action">${escape(action)}</span>
       </button>`;
@@ -696,7 +719,9 @@ function renderShells() {
                   aria-pressed="${stop.pinned}"
                   aria-label="${stop.pinned ? 'Unpin' : 'Pin'} ${escape(stop.description)}"
                   title="${stop.pinned ? 'Unpin this stop' : 'Keep this stop at the top'}">${
-                    stop.pinned ? '★' : '☆'
+                    stop.pinned
+                      ? '<span class="ic ic-star" aria-hidden="true"></span>'
+                      : '<span class="ic ic-star-line" aria-hidden="true"></span>'
                   }</button>
         </div>
         <div class="card-body"></div>
@@ -721,12 +746,65 @@ function paintBodies() {
     const body = el.board.querySelector(`.card[data-code="${CSS.escape(stop.code)}"] .card-body`);
     if (body) body.innerHTML = renderServices(stop);
   }
+  // Unpinning the last stop leaves no asterisk on screen to explain.
+  if (board.length === 0) {
+    schedKeyShown = false;
+    el.schedKey.hidden = true;
+  } else if (!schedKeyShown) {
+    const now = Date.now();
+    for (const card of el.board.querySelectorAll('[data-code]')) {
+      const stop = board.find((s) => s.code === card.dataset.code);
+      const shown = stop ? serviceFold(stop.services, openServices.has(stop.code)).shown : [];
+      if (hasScheduled(shown, now)) {
+        schedKeyShown = true;
+        el.schedKey.textContent = SCHEDULED_KEY;
+        el.schedKey.hidden = false;
+        break;
+      }
+    }
+  }
+
+  if (returnPending) {
+    const card = el.board.querySelector(
+      `.card[data-code="${CSS.escape(returnPending.code)}"]`,
+    );
+    if (card) {
+      const delta = card.getBoundingClientRect().top - returnPending.top;
+      cancelReturn();
+      window.scrollBy(0, delta);
+    }
+  }
+}
+
+/**
+ * On the wide grid each card spans whole 8px tracks, so a short card keeps its own
+ * height and the next one fills the gap beneath it; on phones the grid is one
+ * column and the inline span is cleared.
+ */
+function packCards() {
+  for (const card of el.board.children) {
+    if (wideBoard.matches) {
+      const height = card.getBoundingClientRect().height;
+      card.style.gridRowEnd = `span ${Math.ceil((height + 16) / 8)}`;
+    } else {
+      card.style.gridRowEnd = '';
+    }
+  }
 }
 
 function render() {
   renderShells();
   paintBodies();
+  packCards();
 }
+
+if ('ResizeObserver' in window) {
+  new ResizeObserver(() => packCards()).observe(el.board);
+}
+wideBoard.addEventListener('change', packCards);
+// The webfont swaps in after the first paint and can re-wrap a card. The observer
+// above cannot see that: the board's height comes from the spans, not the cards.
+void document.fonts?.ready.then(packCards);
 
 /**
  * Takes the board off screen without forgetting it. The two statements must move
@@ -755,6 +833,34 @@ function resetBoard() {
   shellSignature = '';
   foldOpen = false;
   foldPrev = null;
+  openServices.clear();
+  schedKeyShown = false;
+  el.schedKey.hidden = true;
+  el.schedKey.textContent = '';
+}
+
+/**
+ * Drops a pending return to a card, and the listeners that watch for the rider
+ * getting there first. The scroll restore calls this before scrolling so its
+ * own scroll does not cancel the target it is applying.
+ */
+function cancelReturn() {
+  returnPending = null;
+  window.removeEventListener('touchstart', cancelReturn);
+  window.removeEventListener('scroll', cancelReturn);
+  window.removeEventListener('keydown', cancelReturn);
+}
+
+/**
+ * Arms a return to `target`: the first paint that draws its card scrolls back
+ * by the same difference. A touch, scroll or key press before then is the
+ * rider navigating for themselves, so the target is dropped instead.
+ */
+function armReturn(target) {
+  returnPending = { code: target.code, top: target.top };
+  window.addEventListener('touchstart', cancelReturn, { passive: true, once: true });
+  window.addEventListener('scroll', cancelReturn, { passive: true, once: true });
+  window.addEventListener('keydown', cancelReturn, { once: true });
 }
 
 // --- data ---------------------------------------------------------------
@@ -824,18 +930,45 @@ async function loadBoard(loc) {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
 
-    board = data.stops ?? [];
+    const reach = withinReach({
+      stops: data.stops ?? [],
+      located: data.located === true,
+      mock: data.mock === true,
+    });
+    board = reach.stops;
+    const receivedAt = Date.now();
+    for (const stop of board) {
+      stop.asOf = asOfFrom(stop.ageMs, receivedAt);
+      stop.heldUntil = 0;
+    }
     // Captured with the stops it describes, and only on success: the fold reads it
     // to decide whether the pinned distances on this board are evidence at all.
     located = data.located === true;
-    if (board.length > 0) hideGate();
-    else if (coord) {
-      gate(noStopsMessage(origin), {
-        label: 'Try again',
-        // Only a gps origin is worth sending back to geolocation; in place mode the
-        // retry re-runs the same load.
-        onClick: origin?.mode === 'gps' ? () => void locate(true) : () => void loadBoard(coord),
-      });
+    if (reach.outOfReach) {
+      gate(outOfReachMessage(origin), { label: ADDRESS_DOOR_LABEL, onClick: DOOR.code });
+    } else if (located) {
+      if (board.length > 0) hideGate();
+      else if (coord) {
+        gate(noStopsMessage(origin), {
+          label: 'Try again',
+          // Only a gps origin is worth sending back to geolocation; in place mode the
+          // retry re-runs the same load.
+          onClick: origin?.mode === 'gps' ? () => void locate(true) : () => void loadBoard(coord),
+        });
+      }
+    } else {
+      const copy = pinsGate(
+        introVariant({
+          isSecureContext: window.isSecureContext,
+          hasGeolocation: 'geolocation' in navigator,
+        }),
+        pins.length,
+      );
+      gate(
+        copy.message,
+        { label: copy.primary.label, onClick: DOOR[copy.primary.door] },
+        copy.secondary ? { label: copy.secondary.label, onClick: DOOR[copy.secondary.door] } : null,
+      );
     }
     render();
     maybeShowHint();
@@ -857,6 +990,45 @@ async function loadBoard(loc) {
       pendingLoad = undefined;
       void loadBoard(next);
     }
+  }
+}
+
+/**
+ * Loads the pinned stops with no coordinate. Used by the pins journey and while
+ * a returning gps visit waits for a fresh fix; it never asks for a location and
+ * never touches the gate, so a message already over the board stays there.
+ *
+ * A late answer is dropped once a located board has landed or the origin has
+ * changed, so it cannot overwrite a real board with pins alone. Resolves false
+ * only when the request fails while its answer is still wanted.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function loadPinnedOnly() {
+  const startOrigin = origin;
+  try {
+    const query = boardParams({ origin: null, lastLoc: null, pins, limit: NEARBY_LIMIT });
+    const res = await fetch(`/api/board?${query}`);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    if (origin !== startOrigin || located) return true;
+
+    board = data.stops ?? [];
+    const receivedAt = Date.now();
+    for (const stop of board) {
+      stop.asOf = asOfFrom(stop.ageMs, receivedAt);
+      stop.heldUntil = 0;
+    }
+    located = data.located === true;
+    render();
+    maybeShowHint();
+    stamp(data.fetchedAt);
+    if (data.mock) flagMock();
+    return true;
+  } catch {
+    // A failure nobody is waiting for any more must not cover the board that
+    // replaced this one.
+    return origin !== startOrigin || located;
   }
 }
 
@@ -892,14 +1064,22 @@ async function refreshArrivals() {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
 
-    const byCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry.services]));
+    const byCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry]));
+    const receivedAt = Date.now();
     for (const stop of board) {
-      if (byCode.has(stop.code)) stop.services = byCode.get(stop.code);
+      const entry = byCode.get(stop.code);
+      if (!entry) continue;
+      stop.services = entry.services;
+      stop.firstBuses = entry.firstBuses;
+      stop.asOf = asOfFrom(entry.ageMs, receivedAt);
     }
-    paintBodies();
     stamp(data.fetchedAt);
   } catch {
     // Leave the last good timings on screen; the next tick tries again.
+  } finally {
+    for (const stop of board) stop.heldUntil = 0;
+    paintBodies();
+    packCards();
   }
 }
 
@@ -959,18 +1139,20 @@ function getPosition() {
  * first visit.
  *
  * The early return is what stops a returning visitor who revoked the permission
- * from being nagged: their cached board is already on screen and useful, so a
- * refusal is not worth interrupting it for. It applies only to attempts nothing
- * asked for. A tap is always answered — a place-mode user pressing "Use my current
- * location" over a working board would otherwise get silence, which reads as a
- * broken button rather than as a blocked permission.
+ * from being nagged: a located board is already on screen and useful, so a
+ * refusal is not worth interrupting it for. A pins-only board is not located, so
+ * its rider still gets told why no stops around them loaded, above the pins. The
+ * early return applies only to attempts nothing asked for. A tap is always
+ * answered — a place-mode user pressing "Use my current location" over a working
+ * board would otherwise get silence, which reads as a broken button rather than
+ * as a blocked permission.
  *
  * The search panel is deliberately *not* opened here. It used to be, which stole
  * focus from the message explaining what had just happened; the buttons below the
  * sentence are now the only affordance, and one of them is that panel.
  */
 function onLocationRefused(err, explicit = false) {
-  if (!explicit && board.length > 0) return; // already showing something useful
+  if (!explicit && located) return; // already showing a located board
   gate(
     refusalCopy(err).message,
     { label: ADDRESS_DOOR_LABEL, onClick: startWithCode },
@@ -1005,6 +1187,9 @@ async function locate(force = false) {
   // Paint from the last known coordinate first — a returning visitor sees the
   // board immediately rather than watching a spinner wait on the GPS.
   if (fresh && !force) void loadBoard(lastLoc);
+  // With no cached coordinate the pins can still paint at once while the fix is
+  // on its way. Not awaited: the location request below must not wait a round trip.
+  if (!fresh && pins.length > 0) void loadPinnedOnly();
 
   // A previously denied permission would otherwise fail silently every visit.
   // Only reachable from a returning visit, never from a click — `await`ing it
@@ -1026,7 +1211,7 @@ async function locate(force = false) {
     const previous = lastLoc;
     rememberLoc(coords.latitude, coords.longitude);
     const moved = !previous || metresBetween(previous, lastLoc) > MOVED_M;
-    if (moved || board.length === 0) await loadBoard(lastLoc);
+    if (moved || board.length === 0 || !located) await loadBoard(lastLoc);
   } catch (err) {
     onLocationRefused(err);
   }
@@ -1088,7 +1273,7 @@ function renderOrigins() {
       // the row's own button: a button cannot contain a button. The `<li>` is the flex
       // line that puts it on the right of the row rather than under it.
       const update = row.showUpdate
-        ? `<button type="button" class="ghost origin-update" data-update="1">↻ Refresh location</button>`
+        ? `<button type="button" class="ghost origin-update" data-update="1">Refresh location</button>`
         : '';
       return `
         <li>
@@ -1107,15 +1292,18 @@ function renderOrigins() {
  * The only place that knows the endpoint: the URL, the response key and the row
  * mapping all live here, so a change to any of them is a change to one function.
  *
- * Rows come back already converted — each carries a ready `Place`, or `null` for
- * one the board could not be ranked from — because `finderState` filters on that
- * and `choosePlace` commits it with no second lookup.
+ * Rows come back already converted: first the buses and stops the query names, as
+ * `{ link }`, then addresses as `{ place }`, with `null` for one the board could not
+ * be ranked from. `finderState` drops the unusable ones and `chooseRow` commits the
+ * rest with no second lookup.
  */
 async function fetchPlaces(query) {
   const res = await fetch(`/api/places?q=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error(String(res.status));
   const data = await res.json();
-  return (data.places ?? []).map((row) => ({ place: placeFromRow(row) }));
+  const links = (Array.isArray(data.links) ? data.links : []).map((link) => ({ link }));
+  const places = (data.places ?? []).map((row) => ({ place: placeFromRow(row) }));
+  return [...links, ...places];
 }
 
 /**
@@ -1176,7 +1364,17 @@ function applyFinder() {
  */
 function renderRows(rows) {
   el.results.innerHTML = rows
-    .map(({ place }, index) => {
+    .map((row, index) => {
+      if (row.link) {
+        const link = linkRow(row.link);
+        return `
+        <li class="result-row" id="opt-${index}" role="option" data-index="${index}"
+            aria-selected="false">
+          <span class="result-primary">${escape(link.primary)}</span>
+          ${link.secondary ? `<span class="result-secondary">${escape(link.secondary)}</span>` : ''}
+        </li>`;
+      }
+      const { place } = row;
       const detail = place.postal
         ? `Singapore ${place.postal}`
         : place.code
@@ -1355,7 +1553,7 @@ async function commitSearch() {
   });
   switch (decision.action) {
     case 'choose':
-      choosePlace(searchRows[decision.index]?.place);
+      chooseRow(searchRows[decision.index]);
       break;
     case 'note':
       note(decision.message);
@@ -1402,6 +1600,21 @@ function togglePin(code) {
 function choosePlace(place) {
   if (!place) return;
   void switchOrigin(place);
+}
+
+/**
+ * A chosen result row: a bus or stop link navigates to its page, while a place
+ * becomes the origin the board is ranked from. The guard matches `choosePlace`'s
+ * — an index can stop addressing a row when the list is rewritten.
+ */
+function chooseRow(row) {
+  if (!row) return;
+  if (row.link) {
+    const link = linkRow(row.link);
+    if (link) location.href = link.href;
+    return;
+  }
+  choosePlace(row.place);
 }
 
 /**
@@ -1727,7 +1940,7 @@ document.addEventListener('keydown', (event) => {
 el.results.addEventListener('click', (event) => {
   const row = event.target.closest('[data-index]');
   if (!row) return;
-  choosePlace(searchRows[Number(row.dataset.index)]?.place);
+  chooseRow(searchRows[Number(row.dataset.index)]);
 });
 
 // "Got it" retires the tip outright rather than counting one more showing: the
@@ -1745,6 +1958,29 @@ el.board.addEventListener('click', (event) => {
     togglePin(button.dataset.pin);
     return;
   }
+  // A card link leaving for its stop or bus page records where the rider was, so
+  // coming back can restore the same card at the same spot after the board has
+  // had to be rebuilt. Writing it here, before the browser navigates, is the
+  // only moment the card's position is still on screen.
+  const link = event.target.closest('.card[data-code] a[href]');
+  if (link) {
+    const card = link.closest('.card[data-code]');
+    try {
+      sessionStorage.setItem(
+        RETURN_KEY,
+        JSON.stringify({
+          code: card.dataset.code,
+          top: card.getBoundingClientRect().top,
+          open: [...openServices],
+          pinsOpen: foldOpen,
+          at: Date.now(),
+        }),
+      );
+    } catch {
+      // Storage blocked: the link still works, it just cannot come back to place.
+    }
+    return;
+  }
   // The fold is a rendering choice about stops already in hand, so showing them
   // costs a repaint and **no request** — the arrivals for a pinned stop came down
   // with the board. `render()` rather than `renderShells()` so the bodies of the
@@ -1759,26 +1995,81 @@ el.board.addEventListener('click', (event) => {
     // it. A tap does not light the ring: `:focus-visible` follows the last input,
     // not the focus call.
     el.board.querySelector('[data-fold]')?.focus();
+    return;
   }
+  // Unfolding a long service list is the same kind of repaint — the arrivals are
+  // already in hand — and focus goes back to the redrawn button for the same
+  // reason as the pin fold.
+  const more = event.target.closest('[data-more]');
+  if (more) {
+    const code = more.dataset.more;
+    const opened = !openServices.has(code);
+    if (opened) openServices.add(code);
+    else openServices.delete(code);
+    render();
+    const redrawn = el.board.querySelector(`[data-more="${CSS.escape(code)}"]`);
+    // Opened, the redrawn button sits below the new rows, so a default focus
+    // scroll would carry the rider past the buses just unfolded. Closed, the
+    // rider is below the card and needs it brought back into view.
+    if (opened) redrawn?.focus({ preventScroll: true });
+    else redrawn?.focus();
+  }
+});
+
+// A page restored from the browser's back-forward cache already has its place;
+// the saved target is only for a rebuild and must not be left behind for later.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) removeSession(RETURN_KEY);
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  let held = false;
+  for (const stop of board) {
+    if (typeof stop.asOf === 'number' && now - stop.asOf > REFRESH_ON_VIEW_MS) {
+      stop.heldUntil = now + HOLD_MS;
+      held = true;
+    }
+  }
+  if (held) {
+    paintBodies();
+    packCards();
+  }
   // Coming back after a while: re-check where we are before re-checking times.
   // This used to test `lastLoc` alone, which asked a place-mode user — who
   // usually holds no fix at all — for their location on every single focus.
-  if (shouldRelocateOnFocus(origin, lastLoc, Date.now())) void locate();
+  if (shouldRelocateOnFocus(origin, lastLoc, now)) void locate();
   else void refreshArrivals();
 });
 
+window.addEventListener('online', () => void refreshArrivals());
+
 setInterval(() => void refreshArrivals(), REFRESH_MS);
-setInterval(paintBodies, TICK_MS);
+setInterval(() => {
+  paintBodies();
+  packCards();
+}, TICK_MS);
 
 /**
  * Which journey this visit is. `decideBoot` owns the decision; this only applies
  * it, synchronously and with no request of its own.
  */
 function boot() {
+  const target = returnTarget({
+    raw: readSession(RETURN_KEY),
+    now: Date.now(),
+    navigationType: performance.getEntriesByType('navigation')[0]?.type,
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+  });
+  removeSession(RETURN_KEY);
+  if (target) {
+    for (const code of target.open) openServices.add(code);
+    foldOpen = target.pinsOpen;
+    armReturn(target);
+  }
+
   const decision = decideBoot({
     originRaw: readRaw(ORIGIN_KEY),
     locRaw: readRaw(LOC_KEY),
@@ -1816,6 +2107,31 @@ function boot() {
     // No hatch: nothing here is waiting on a position, only on `/api/board`.
     busy(gateMessageFor(origin));
     void loadBoard(originCoord(origin, lastLoc));
+    return;
+  }
+
+  if (decision.journey === 'pins') {
+    const copy = pinsGate(
+      introVariant({
+        isSecureContext: window.isSecureContext,
+        hasGeolocation: 'geolocation' in navigator,
+      }),
+      pins.length,
+    );
+    gate(
+      copy.message,
+      { label: copy.primary.label, onClick: DOOR[copy.primary.door] },
+      copy.secondary ? { label: copy.secondary.label, onClick: DOOR[copy.secondary.door] } : null,
+    );
+    showSkeleton();
+    void loadPinnedOnly().then((loaded) => {
+      if (loaded === false) {
+        gate('Could not load stops. Check your connection.', {
+          label: 'Try again',
+          onClick: () => void boot(),
+        });
+      }
+    });
     return;
   }
 

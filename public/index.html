@@ -22,12 +22,15 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://ezbus.sg/" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ezbus","alternateName":"ezbus.sg","url":"https://ezbus.sg/"}</script>
     <!-- Fetched in parallel with app.js, which imports them, rather than after: a module
          runs only once every import has arrived, and an import is discovered only once
          app.js has downloaded, so an unlisted one costs a serial round trip before the
          first paint. Every relative import of app.js belongs here
          (src/modulepreload.test.ts holds the list to it). -->
     <link rel="modulepreload" href="/origin.js" />
+    <link rel="modulepreload" href="/arrival-cells.js" />
+    <link rel="modulepreload" href="/stop-logic.js" />
     <link rel="modulepreload" href="/vehicle-marks.js" />
     <link rel="stylesheet" href="/styles.css" />
     <!-- The stylesheet is what discovers this, and it is discovered late: a webfont is
@@ -45,13 +48,18 @@
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
-    <!-- A drawn mark, not the 🚍 this replaces: the board draws its own buses (see
-         `VEHICLE` in vehicle-marks.js) and an emoji rendered by whichever platform the
-         tab is on was the one piece of the identity we did not control. Same double
-         decker, same stroke weight, on the mosaic turquoise. `#` must be percent-encoded in a data
-         URI or the rest of the attribute reads as a fragment. -->
+    <!-- Google reads only the PNG icon, because it supports no SVG icon. The drawn
+         mark is still offered for browsers: not the 🚍 this replaces, the board draws
+         its own buses (see `VEHICLE` in vehicle-marks.js) and an emoji rendered by
+         whichever platform the tab is on was the one piece of the identity we did not
+         control. Same double decker, same stroke weight, on the mosaic turquoise. `#`
+         must be percent-encoded in a data URI or the rest of the attribute reads as a
+         fragment. -->
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link
       rel="icon"
+      type="image/svg+xml"
+      sizes="any"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a6a72'/><g fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'><rect x='6' y='7' width='20' height='14' rx='3'/><path d='M6 14h20'/></g><g fill='%23ffffff'><circle cx='11' cy='24' r='2'/><circle cx='21' cy='24' r='2'/></g></svg>"
     />
   </head>
@@ -67,11 +75,14 @@
              anywhere in the product, and a logo that is tappable on one page and inert
              on another is the kind of inconsistency people only notice by failing. From
              the board this is a self-link, which is what reloads a session back to the
-             top-level view. -->
-        <h1><a href="/" aria-label="ezbus — back to the arrivals board"><span class="mark-ez">ez</span><span>bus</span></a></h1>
+             top-level view.
+
+             The wordmark is a paragraph, not the page heading: the page's one `h1` is
+             the opening words of the line below it. -->
+        <p class="wordmark"><a href="/" aria-label="ezbus — back to the arrivals board"><span class="mark-ez">ez</span><span>bus</span></a></p>
         <!-- Not a search button: it names the door the board is ranked from and
              opens the panel that changes it. The label is short on purpose — it
-             shares this row with the h1 on a 360 px phone and `.ghost` does not
+             shares this row with the wordmark on a 360 px phone and `.ghost` does not
              wrap — so the long description lives in aria-label. Both are
              overwritten by `renderChip()`; the gps wording is here because it is
              the common state and the markup should not read as a placeholder. -->
@@ -86,7 +97,7 @@
           Near you ▾
         </button>
       </div>
-      <p class="tagline" id="tagline">Stops nearest you · live bus timing from LTA</p>
+      <div class="tagline"><h1>Singapore bus timing</h1> · <span id="tagline">live at stops near you</span></div>
     </header>
 
     <main>
@@ -157,7 +168,7 @@
             ×
           </button>
         </div>
-        <p class="finder-hint" id="finder-hint">Postal code, building or road name</p>
+        <p class="finder-hint" id="finder-hint">Postal code, building, road, bus or stop name</p>
         <p id="results-head" class="results-head" hidden></p>
         <ul id="results" class="results" role="listbox" aria-label="Search results" hidden></ul>
         <p id="finder-note" class="note" hidden></p>
@@ -191,6 +202,7 @@
         <span id="coach-text"></span>
         <button id="coach-dismiss" type="button" class="coach-x">Got it</button>
       </p>
+      <p class="sched-key" id="sched-key" hidden></p>
 
       <!-- Described by the tagline, which is where "demo timings, not live" is
            said. The tagline itself is deliberately not a live region: it changes on
@@ -204,6 +216,10 @@
         aria-label="Nearby bus stops"
         aria-describedby="tagline"
       ></section>
+
+      <!-- The server fills this with links to bus interchanges and long routes.
+           It changes together with HOME_LINKS_TARGET in src/home-page.ts. -->
+      <section id="home-links"></section>
 
       <!-- Inert static prose: nothing here is touched by app.js, the intro
            dialog or the gate — plain <details> disclosure, no JS. Every answer
@@ -225,7 +241,7 @@
         </details>
         <details class="faq-item">
           <summary>Do you track my location or store my data?</summary>
-          <p>No. Your coordinates are used for one thing — working out which stops are nearest you — in a single request that is never cached and never logged. There is no account, no database of users and no analytics or tracking scripts on the page. Your pinned stops, last known position and recent addresses stay in your own browser; clear your browser data and they are gone.</p>
+          <p>Your location is never stored on our side. Your coordinates are used for one thing — working out which stops are nearest you — in a request that is never cached and never logged. There is no account and no database of users. Cloudflare, which delivers this site, measures visits and page speed. Your pinned stops, last known position and recent addresses are saved only in your own browser; clear your browser data and they are gone.</p>
         </details>
         <details class="faq-item">
           <summary>Can I check the first and last bus?</summary>
@@ -266,7 +282,7 @@
               "name": "Do you track my location or store my data?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "No. Your coordinates are used for one thing — working out which stops are nearest you — in a single request that is never cached and never logged. There is no account, no database of users and no analytics or tracking scripts on the page. Your pinned stops, last known position and recent addresses stay in your own browser; clear your browser data and they are gone."
+                "text": "Your location is never stored on our side. Your coordinates are used for one thing — working out which stops are nearest you — in a request that is never cached and never logged. There is no account and no database of users. Cloudflare, which delivers this site, measures visits and page speed. Your pinned stops, last known position and recent addresses are saved only in your own browser; clear your browser data and they are gone."
               }
             },
             {
@@ -426,7 +442,7 @@
            reason the first is allowed to be refused. -->
       <div class="intro-doors">
         <button id="intro-gps" type="button" class="intro-door" autofocus>
-          <span class="intro-door-mark" aria-hidden="true">📍</span>
+          <span class="intro-door-mark ic ic-pin" aria-hidden="true"></span>
           <span class="intro-door-text">
             <strong>Use my current location</strong>
             Stops nearest you
@@ -434,7 +450,7 @@
         </button>
         <p class="intro-sub" id="intro-no-gps" hidden></p>
         <button id="intro-code" type="button" class="intro-door">
-          <span class="intro-door-mark" aria-hidden="true">🔎</span>
+          <span class="intro-door-mark ic ic-search" aria-hidden="true"></span>
           <span class="intro-door-text">
             <strong>Enter an address</strong>
             A postal code, building or road
@@ -442,7 +458,7 @@
         </button>
       </div>
       <p class="intro-fine">
-        Your location is only used to rank nearby stops. It is not logged or saved.
+        Your location is only used to rank nearby stops. We never log or store it.
         <span class="intro-credit">Data © LTA, via DataMall</span>
       </p>
     </dialog>

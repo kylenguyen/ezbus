@@ -3,6 +3,8 @@ import { Backoff } from './limiter.js';
 interface Entry<T> {
   value: T;
   expiresAt: number;
+  /** When the loader last returned this value. */
+  loadedAt: number;
 }
 
 /**
@@ -17,6 +19,10 @@ interface Entry<T> {
  *   instead of four hours at full rate. Without it the `.catch` below served
  *   the stale value but left the entry expired, and the very next request went
  *   upstream again.
+ *
+ * Each entry also records `loadedAt`, when its value was last loaded. A failed
+ * refresh re-stamps the entry's expiry but keeps that load time, so callers can
+ * see how old a stale value is.
  *
  * All three are load-bearing. The cache stays generic: it knows a `Backoff`
  * and a clock, nothing about HTTP, DataMall or what a key stands for.
@@ -39,6 +45,11 @@ export class TtlCache<T> {
     private readonly now: () => number = Date.now,
     private readonly backoff: Backoff = new Backoff({ now }),
   ) {}
+
+  /** Clock time the cached value was loaded, or null with nothing cached. A failed refresh does not move it. */
+  loadedAt(key: string): number | null {
+    return this.#entries.get(key)?.loadedAt ?? null;
+  }
 
   async fetch(key: string, loader: () => Promise<T>): Promise<T> {
     const cached = this.#entries.get(key);
@@ -64,7 +75,8 @@ export class TtlCache<T> {
         // 01:30. It must clear the backoff, not extend it.
         this.backoff.recordSuccess(key);
         this.#errors.delete(key);
-        this.#entries.set(key, { value, expiresAt: this.now() + this.ttlMs });
+        const loadedAt = this.now();
+        this.#entries.set(key, { value, expiresAt: loadedAt + this.ttlMs, loadedAt });
         return value;
       })
       .catch((err: unknown) => {
@@ -76,7 +88,11 @@ export class TtlCache<T> {
         // retries, and nothing in between can slip past either of them.
         const windowMs = this.backoff.recordFailure(key);
         if (cached) {
-          this.#entries.set(key, { value: cached.value, expiresAt: this.now() + windowMs });
+          this.#entries.set(key, {
+            value: cached.value,
+            expiresAt: this.now() + windowMs,
+            loadedAt: cached.loadedAt,
+          });
           return cached.value;
         }
         throw err;

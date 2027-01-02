@@ -35,19 +35,24 @@ not a bug.
 2. The nearest stops render in one request — stops and arrivals together.
 3. In location mode the coordinate is cached locally, so repeat visits paint the
    board before the GPS fix comes back, and only re-rank if you have moved more
-   than ~200 m.
+   than ~200 m. Pinned stops stay on screen without a location too — refused,
+   ignored, or never asked for — and load on their own while no fix is in hand,
+   without prompting for location. When the nearest stop is beyond 5 km the page
+   says ezbus covers Singapore only and offers the address search.
 4. Refused or unavailable location: the page says which of the three things went
-   wrong and offers both remaining answers — enter an address, or try location
-   again. Nothing is opened or focused for you, so the explanation stays
-   readable. A returning visitor who revoked the permission keeps their cached
-   board and is not interrupted at all.
+   wrong above whatever is drawn — pinned stops stay — and offers both remaining
+   answers: enter an address, or try location again. Nothing is opened or focused
+   for you, so the explanation stays readable. A returning visitor who revoked the
+   permission keeps their cached located board and is not interrupted at all; a
+   pins-only board is not located, so the refusal is shown above it.
 5. Either way into the search box, tapping an address there ranks the whole board
    around it — the 8 stops nearest that address — and later visits open the same
    way, with no location request at all. A full 6-digit postal code commits on
    Enter without a tap, and so does a 5-digit stop code. Arrow keys move the
-   highlight; Enter takes the highlighted row over anything typed. Choosing an
-   address pins nothing; ★ is still how a stop is pinned. Distances are then
-   metres and a walking time from that address.
+   highlight; Enter takes the highlighted row over anything typed. A bus number
+   or stop name is offered in the same list and opens that bus's or stop's page.
+   Choosing an address pins nothing; ★ is still how a stop is pinned. Distances
+   are then metres and a walking time from that address.
 6. The last five addresses chosen come back as one-tap rows, always on screen while
    the panel is open rather than only when the box is empty — so a place checked
    every morning is one tap from the board, and a search that is unreachable costs
@@ -110,7 +115,7 @@ setting to get wrong and nothing to configure per environment.
 | `GET /healthz` | Readiness, stop count, address count (`places`) and the address file's vintage (`placesGeneratedAt`), mock flag, and upstream call counters (`upstreamCalls` since boot, `upstreamCallsPerMin` over the trailing 60 s, `breakerOpen`). Ready means both lists are in memory, so it stays 503 for the ~180 ms the address file takes to load. Publicly reachable, so it stays at the level of traffic volume — nothing per-IP or per-stop |
 | `GET /api/board?lat=&lon=&limit=&pinned=` | The whole page in one call: nearest stops (plus pinned) with arrivals attached. `no-store`, not logged. Missing or out-of-range coordinates return `located: false` and only the pinned stops |
 | `GET /api/arrivals?stops=a,b,c` | Refresh path. Arrivals only, for the cards the client can see |
-| `GET /api/places?q=` | The address finder, and the only door for someone who will not share a location. Six digits resolve a postal code, five digits a stop code (an exact lookup, the escape hatch), anything else searches building and road names and returns at most 10 rows. Under 2 characters is a 400. `private, max-age=300` — the query is whatever the user typed, routinely their own home postal code, so no shared cache may hold it and it is never logged |
+| `GET /api/places?q=` | The address finder, and the only door for someone who will not share a location. Six digits resolve a postal code, five digits a stop code (an exact lookup, the escape hatch), anything else searches building and road names and returns at most 10 rows. A bus number or stop name also comes back as a `links` entry to its page, never as a place to rank the board from. Under 2 characters is a 400. `private, max-age=300` — the query is whatever the user typed, routinely their own home postal code, so no shared cache may hold it and it is never logged |
 
 Both stop-list parameters are capped at 8 codes per request so a single caller
 cannot fan out across the whole feed.

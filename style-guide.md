@@ -59,7 +59,7 @@ They have collided twice and both times it shipped:
    a focus ring and a crowded bus all looked alike.
 2. Void Deck was first drawn with **gate green** as the accent, which is the void deck's
    other signature colour and the more obvious choice. It is wrong here: `--seats` is
-   green, and the lead ETA cell puts a 1.65rem accent number directly above a small
+   green, and the lead ETA cell puts a `--t-5` accent number directly above a small
    crowding pill. Green over green is the first collision wearing a new hue. The
    turquoise is the resolution, not a preference — it keeps the two families ~37° apart.
 
@@ -109,9 +109,26 @@ Rules:
   shelter's 4G is exactly the cost AGENTS.md tells you to weigh.
 - `font-display: swap`, not `optional` — a first visit that never swapped would sit in
   the fallback for the whole session.
-- **Nothing on a card goes below ~11px (`0.7rem`).** The target is a phone held at arm's
+- **Nothing on a card goes below `--t-1` (0.7rem, ~11px).** The target is a phone held at arm's
   length in Singapore sunlight. Buy room by dropping content, never by shrinking type.
 - `font-variant-numeric: tabular-nums` on every figure that sits in a column.
+
+### Text sizes
+
+Six sizes, as tokens, and **no other `font-size` value is allowed anywhere in
+[public/styles.css](public/styles.css)**:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--t-1` | `0.7rem` | The floor: column headings, units, crowding labels, tags |
+| `--t-2` | `0.8rem` | Secondary lines, chips, small controls |
+| `--t-3` | `1rem` | Body, card names, and inputs so iOS never zooms the page |
+| `--t-4` | `1.2rem` | Service numbers, the other ETA cells, the intro heading |
+| `--t-5` | `1.65rem` | The lead ETA, pole-size stop code, wordmark |
+| `--t-6` | `2.1rem` | The largest plates on the stop and route pages |
+
+Inputs stay at `--t-3` (1rem) because anything smaller makes iPhone Safari zoom
+the page when the field takes focus. The lead minutes stay at `--t-5`.
 
 ## Shape and layout
 
@@ -124,6 +141,11 @@ Rules:
   (drop the third arrival column), `max-height: 620px` (drop the intro's example, keep
   both doors) and `min-width: 40rem` (multi-column board). All three encode a measured
   decision — read the comment above one before changing it.
+- **From `min-width: 40rem` the board is a packed grid.** It has an 8px row track and
+  `grid-auto-flow: dense`, and `packCards()` in [public/app.js](public/app.js) gives each
+  card a row span from its own height plus 16px of gap. A short card therefore keeps its
+  own height instead of stretching to its neighbour's, and the next card fills the gap
+  beneath it.
 - Gutters follow `env(safe-area-inset-*)`.
 
 ### Card anatomy
@@ -131,10 +153,10 @@ Rules:
 The head is a filled plate (`--surface-2`) and reads top-down as:
 
 ```
-Opp Blk 123 ›                        ☆   ← .card-name   1rem/650, the recognised thing;
+Opp Blk 123 ›                        ☆   ← .card-name   --t-3/650, the recognised thing;
                                             the pin rides the name line, top-right
 Ang Mo Kio Ave 3 [180 m · 2 min walk] · 43179
-                                         ← .card-sub, one even 0.78rem muted line, the
+                                         ← .card-sub, one even --t-2 muted line, the
                                             full plate width; the code is always its
                                             last item
 ```
@@ -161,10 +183,37 @@ always the meta line's last item, and still in the card link's accessible name a
 `/stop/:code` the 2025 argument still wins — there the code **is** the headline, and
 `.sp-plate` keeps it at pole size on top of the plate.
 
+Each service row carries a second line, `.service-to`, naming where the next bus
+is headed when the server knows it. A card whose times are old carries a `.times-old`
+line above its rows saying how old they are and that the page is trying again.
+`.service-to` is quiet `--muted` detail; `.times-old` is bold in the normal text
+colour, because it changes how far the minutes can be trusted. Neither uses a
+crowding colour: crowding stays on the lead cell's `.eta-load` label.
+
+**A service row is one target.** The bus number is the link, and its `::after`
+overlay covers the whole row (`inset: 0; z-index: 1`), so a tap anywhere on the
+row opens that bus; the stop page's schedule rows use the same overlay. The
+focus ring stays on the number itself, not the row. The board card's name link
+covers its head the same way, with the pin lifted to `z-index: 2` so it remains
+its own target.
+
+**A long stop folds.** A card with more than eight services draws six rows and
+a full-width `.more` button last in the body: `--accent`, `--t-2`, 600, no
+background, a `--border` top rule. Closed it reads `Show all N buses` with the
+hidden numbers on a `--muted` line underneath; open it reads `Show fewer buses`
+and shows all of them. Eight services or fewer draw no button at all.
+
 `.card-head` and `.skeleton .card-head` must stay in step: the skeleton's bar count
 follows the head's line count — two bars on the board, three on the stop page plate,
 where the code still leads. The bars are filled with `--border` rather than
 `--surface-2` because the head *is* `--surface-2` and same-on-same is invisible.
+
+## Icons
+
+One drawn set lives in [public/styles.css](public/styles.css): `.ic` with one
+`.ic-<name>` rule per glyph, each an SVG used as a CSS mask. Icons are coloured by the
+text around them through `currentColor`, marked `aria-hidden="true"`, and are never an
+emoji or a font symbol. Arrows inside sentences (`←`, `→`, `✓`) stay text.
 
 ## Motion
 
@@ -186,9 +235,9 @@ Sparing, and every piece of it means something.
 
 | Asset | Where | Note |
 | --- | --- | --- |
-| Wordmark | `<h1>` in [public/index.html](public/index.html), and the intro band | `ez` in `--accent`, `bus` in `--text`. Lowercase — the domain is the brand. Two spans, neither `aria-hidden`, no whitespace between them, so it stays one accessible string. |
-| Favicon | inline SVG data URI in `<head>` | The board's own double decker on the turquoise. A drawn mark, not an emoji: emoji render differently per platform and that was the one piece of the identity we did not control. `#` must be percent-encoded. |
-| Home-screen icons | `public/icon-{180,192,512}.png` | Generated by `node tools/make-icons.mjs` from the same geometry. Re-run it if the mark or `--accent` moves; do not hand-edit the PNGs. |
+| Wordmark | `<p class="wordmark">` in [public/index.html](public/index.html), and the intro band | `ez` in `--accent`, `bus` in `--text`. Lowercase — the domain is the brand. Two spans, neither `aria-hidden`, no whitespace between them, so it stays one accessible string. The page's `h1` is the start of the line under it. |
+| Favicon | inline SVG data URI in `<head>`, plus `public/icon-192.png` and `public/favicon.ico` | The board's own double decker on the turquoise. A drawn mark, not an emoji: emoji render differently per platform and that was the one piece of the identity we did not control. `#` must be percent-encoded. The PNG and ICO are for search engines and browsers that don't take SVG. |
+| Home-screen icons | `public/icon-{180,192,512}.png` | Generated by `node tools/make-icons.mjs` from the same geometry; the script also writes `public/favicon.ico`. Re-run it if the mark or `--accent` moves; do not hand-edit the PNGs. |
 | Share card | `public/og-card.png` | The board at poster scale — one service, three ETAs, crowding dots, a tile course. Source is [tools/og-card.html](tools/og-card.html); regenerate with `node tools/make-og-card.mjs` (headless Chrome, dev-machine only). Colours are frozen copies of the light tokens — if `--accent` moves, move it there too. |
 | Manifest | `public/manifest.webmanifest` | `theme_color`/`background_color` duplicate light `--bg`. There is no service worker, so iOS add-to-home-screen works and Android's full install prompt does not. |
 

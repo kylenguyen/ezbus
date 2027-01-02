@@ -193,7 +193,7 @@ export const buildRouteHead = (
     .filter(Boolean)
     .join(' · ');
   const toggle = service.loop
-    ? `<p class="loop-badge">⟲ Loop at ${escapeHtml(service.loopDesc || lead.destination.description)}</p>`
+    ? `<p class="loop-badge"><span class="ic ic-loop" aria-hidden="true"></span> Loop at ${escapeHtml(service.loopDesc || lead.destination.description)}</p>`
     : directions.length > 1
       ? `<div class="dir-toggle" role="group" aria-label="Direction of travel">` +
         directions
@@ -345,7 +345,7 @@ export const rankRelated = (
 
 /** One related row, its endpoints already resolved by the caller. */
 export interface RelatedRow extends RelatedService {
-  /** "A → B" or "⟲ Loop at X" — plain text, escaped here. Empty if unknown. */
+  /** "A → B" or "Loop at X" — plain text, escaped here. Empty if unknown. */
   summary: string;
 }
 
@@ -514,7 +514,7 @@ export const buildRouteStatic = (
   const cards = directions
     .map((direction) => {
       const heading = service.loop
-        ? `⟲ Loop at ${escapeHtml(service.loopDesc || direction.origin.description)}`
+        ? `<span class="ic ic-loop" aria-hidden="true"></span> Loop at ${escapeHtml(service.loopDesc || direction.origin.description)}`
         : `To ${escapeHtml(direction.destination.description)}`;
       // First/last bus lives in the facts table now; the plate keeps the count
       // and the length, which differ per direction.

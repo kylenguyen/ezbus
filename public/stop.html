@@ -9,14 +9,15 @@
          Keep them in step with the token blocks at the top of styles.css. -->
     <meta name="theme-color" content="#e7ebe7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121715" media="(prefers-color-scheme: dark)" />
-    <!-- Server-injected meta. The six tags below are the replacement targets:
+    <!-- Server-injected meta. The five tags below are the replacement targets:
          `/stop/:code` in src/index.ts swaps each whole tag, by exact string
          match, for a per-stop version when the code is a known stop. The tokens
          are the generic tags themselves rather than `__STOP_TITLE__`-style
-         markers, so this file served unreplaced — by express.static, or for an
-         unknown code — is already valid, sensibly generic HTML with no marker
-         text to leak into a tab title: a junk URL declares the homepage its
-         canonical and stays out of the index. Edit one of these tags and its
+         markers, so this file served unreplaced — by express.static, or while
+         the lists load — is already valid, sensibly generic HTML with no marker
+         text to leak into a tab title. There is no canonical link: a missing
+         page must not name the homepage, and a found page gets its canonical
+         with the per-stop og:url replacement. Edit one of these tags and its
          constant in src/index.ts in the same commit, or the injection silently
          stops. -->
     <title>bus stop timing · ezbus</title>
@@ -24,8 +25,7 @@
     <meta name="description" content="Live bus timing at this Singapore stop — next buses from LTA, plus today's first and last bus." />
     <meta property="og:description" content="Live bus timing at this Singapore stop — next buses from LTA, plus today's first and last bus." />
     <meta property="og:url" content="https://ezbus.sg/stop" />
-    <link rel="canonical" href="https://ezbus.sg/" />
-    <!-- Static additions, never replaced — injection only targets the six tags above. -->
+    <!-- Static additions, never replaced — injection only targets the five tags above. -->
     <meta property="og:site_name" content="ezbus" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_SG" />
@@ -34,9 +34,11 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- Fetched in parallel with stop.js, which imports them, rather than after.
-         route-logic.js (for the shared haversine) itself imports origin.js, so
-         all three pure modules are named here. -->
+         route-logic.js (for the shared haversine) and arrival-cells.js (the
+         arrival rows) themselves import origin.js, so all four pure modules are
+         named here. -->
     <link rel="modulepreload" href="/origin.js" />
+    <link rel="modulepreload" href="/arrival-cells.js" />
     <link rel="modulepreload" href="/route-logic.js" />
     <link rel="modulepreload" href="/stop-logic.js" />
     <link rel="stylesheet" href="/styles.css" />
@@ -52,8 +54,11 @@
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link
       rel="icon"
+      type="image/svg+xml"
+      sizes="any"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a6a72'/><g fill='none' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'><rect x='6' y='7' width='20' height='14' rx='3'/><path d='M6 14h20'/></g><g fill='%23ffffff'><circle cx='11' cy='24' r='2'/><circle cx='21' cy='24' r='2'/></g></svg>"
     />
   </head>
@@ -70,48 +75,43 @@
     </header>
 
     <main class="stop-main">
-      <p class="back"><a href="/">← Back to board</a></p>
+      <p class="back"><a href="/">See buses near you</a></p>
 
-      <!-- Server-swapped body regions. The three single-line blocks below —
-           #sp-plate, #sp-sched and #sp-nearby — are replacement targets exactly
-           like the head tags above: /stop/:code swaps each whole block, by
-           exact string match against the *_TARGET constants in
-           src/stop-page.ts, for the stop's static plate, schedule and
-           neighbours when the code is known. Served unreplaced this is today's
-           generic wait state. Keep each block on one line, and edit a block and
-           its constant in the same commit, or the injection silently stops. -->
+      <!-- Server-swapped body regions. The four single-line blocks below —
+           #sp-plate, #sp-arrivals, #sp-sched and #sp-nearby — are replacement
+           targets exactly like the head tags above: /stop/:code swaps each whole
+           block, by exact string match against the *_TARGET constants in
+           src/stop-page.ts, for the stop's static plate, arrival placeholders,
+           schedule and neighbours when the code is known. Served unreplaced this
+           is today's generic wait state. Keep each block on one line, and edit a
+           block and its constant in the same commit, or the injection silently
+           stops. -->
 
       <!-- The flag plate: code, name, road, distance, pin, share, opposite.
            For a known stop the server renders the real plate (title block as
            the page h1); stop.js rewrites it — identically — once /api/stop
            lands. Unknown codes keep the skeleton until the guard renders. -->
       <div id="sp-plate"><div class="card sp-plate skeleton" aria-hidden="true"><div class="card-head"><div class="card-title"><span class="sk sk-code"></span><span class="sk sk-name"></span><span class="sk sk-sub"></span></div></div></div></div>
+      <p id="sp-pin-note" class="sp-pin-note" role="status"></p>
+
+      <!-- The arrivals board's swapped region — placeholders only, never live
+           timings: the server writes one placeholder row per service for a
+           known stop, at the height of the rows that replace it, and live
+           arrivals are client-rendered only so a cached page can never show a
+           stale timing. Unknown codes keep this generic wait state. -->
+      <section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><h2 class="rt-sec">Next buses</h2><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>
 
       <!-- The navigation tip, the same element the board's index.html carries
            and for the same reasons: empty and `hidden` in the markup, filled by
            stop.js from HINT_COPY and HINT_DISMISS_LABEL in origin.js so the
            copy has one source. It shares the board's showing budget under one
            storage key — one lesson, taught wherever the rider happens to be —
-           and sits before #sp-arrivals so a screen reader meets it before the
-           rows it is about. Not a live region, for the reason index.html gives. -->
+           and sits after #sp-arrivals so that its arrival moves no bus row. Not
+           a live region, for the reason index.html gives. -->
       <p class="coach" id="coach" hidden>
         <span id="coach-text"></span>
         <button id="coach-dismiss" type="button" class="coach-x">Got it</button>
       </p>
-
-      <!-- The arrivals board for this one stop — or the guard, when the code in
-           the URL is not a stop. Skeleton rows at the arrivals grid's own size,
-           so nothing jumps when the timings land. Never server-swapped: live
-           arrivals are client-rendered only, so a cached page can never show a
-           stale timing. -->
-      <section id="sp-arrivals" aria-label="Next buses at this stop">
-        <noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>
-        <div class="card skeleton" aria-hidden="true">
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-          <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-        </div>
-      </section>
 
       <!-- "Today at this stop". For a known stop the server renders the static
            first/last table (all three day-types); stop.js replaces it with the

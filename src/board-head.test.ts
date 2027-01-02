@@ -43,8 +43,8 @@ describe('board head demotion', () => {
   it('leaves the pole-size base rule in place for the stop page', () => {
     assert.match(
       cssSource,
-      /\.meta-code \{[^}]*font-size: 1\.5rem;[^}]*\}/,
-      'the base .meta-code rule must stay at 1.5rem — .sp-plate inherits it',
+      /\.meta-code \{[^}]*font-size: var\(--t-5\);[^}]*\}/,
+      'the base .meta-code rule must stay at var(--t-5) — .sp-plate inherits it',
     );
     assert.ok(cssSource.includes('.sp-plate .meta-code'), 'the stop page override must exist');
   });
@@ -52,7 +52,7 @@ describe('board head demotion', () => {
   it('styles the demoted code by position, scoped to the meta line', () => {
     assert.match(
       cssSource,
-      /\.card-sub \.meta-code \{[^}]*font-size: 0\.78rem;[^}]*\}/,
+      /\.card-sub \.meta-code \{[^}]*font-size: var\(--t-2\);[^}]*\}/,
       'the demoted look must attach to .card-sub .meta-code, never to the base rule',
     );
   });

@@ -5,7 +5,7 @@
 // the line.
 //
 // No storage key of its own — three of the board's, and the bargain is stated:
-//   bus-board.pins.v1   the pinned stops. The plate's ★ reads and toggles it,
+//   bus-board.pins.v1   the pinned stops. The plate's star reads and toggles it,
 //                       writing the same {code, description, roadName} rows
 //                       app.js writes — bookmark on this page IS pin on the
 //                       board, one key, one meaning.
@@ -18,19 +18,29 @@
 //                       counts there and "Got it" anywhere retires it
 //                       everywhere.
 
+import { etaCells, serviceTo, timesOld } from './arrival-cells.js';
 import {
   HINT_COPY,
   HINT_DISMISS_LABEL,
+  HOLD_MS,
+  REFRESH_ON_VIEW_MS,
+  SCHEDULED_KEY,
+  asOfFrom,
+  backLink,
   dismissedHintRecord,
   distanceLabel,
+  hasScheduled,
   hintDecision,
   isUsableCoord,
+  timesNotice,
 } from './origin.js';
 import { haversineM } from './route-logic.js';
 import {
   dayTypeFor,
   fmtFreq,
   fmtHHMM,
+  holidayLine,
+  noBusesMessage,
   parseStopPath,
   serviceStatus,
   sharePayload,
@@ -54,6 +64,7 @@ const PAST_MIDNIGHT_MIN = 4 * 60;
 
 const el = {
   plate: document.getElementById('sp-plate'),
+  pinNote: document.getElementById('sp-pin-note'),
   arrivals: document.getElementById('sp-arrivals'),
   sched: document.getElementById('sp-sched'),
   status: document.getElementById('status'),
@@ -61,6 +72,14 @@ const el = {
   coachText: document.getElementById('coach-text'),
   coachDismiss: document.getElementById('coach-dismiss'),
 };
+
+/**
+ * Whether the server injected the real plate (and with it the keyword title).
+ * Read once at boot, before the client rebuilds #sp-plate. When true the
+ * server's <title> is the one search engines index, and this page must not
+ * replace it.
+ */
+const serverPlate = el.plate.hasAttribute('data-ssr');
 
 // --- state ----------------------------------------------------------------
 
@@ -77,6 +96,12 @@ let dayType = dayTypeFor(new Date());
 let pins = readPins();
 /** This stop's last arrivals batch: array, [] for none running, null for failed. */
 let liveServices = null;
+/** First buses per day type from the arrivals entry, when nothing is running. */
+let firstBuses = null;
+/** When the current times were received, from the server's ageMs. */
+let asOf = null;
+/** While a refresh is on its way, the old-times notice is held back until then. */
+let heldUntil = 0;
 /** Whether any arrivals batch has landed. */
 let arrivalsFresh = false;
 /** Pending "Copied ✓" reset, so rapid taps do not stack timers. */
@@ -135,18 +160,6 @@ const escape = (value) =>
     (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch],
   );
 
-const LOAD_LABEL = { SEA: 'Seats', SDA: 'Standing', LSD: 'Crowded' };
-const LOAD_TITLE = {
-  SEA: 'Seats available',
-  SDA: 'Standing room available',
-  LSD: 'Limited standing — crowded',
-};
-
-/** Minutes until an ISO arrival, floored — the board's rule, same clock passed in. */
-function minutesUntil(iso, now) {
-  return Math.floor((new Date(iso).getTime() - now) / 60_000);
-}
-
 function stamp(when) {
   el.status.textContent = `Updated ${new Date(when).toLocaleTimeString('en-SG', { hour12: false })}`;
 }
@@ -168,9 +181,9 @@ async function loadStop() {
     }
     data = body;
     mode = 'ready';
-    // The same string the server injected into <title> — usually a no-op, but
-    // a shell served by the static fallback still ends up correctly named.
-    document.title = plateTitle();
+    // A shell served unreplaced still carries the generic title; name the stop
+    // now that it is known, without touching a server-injected title.
+    if (!serverPlate) document.title = plateTitle();
     renderAll();
     maybeShowHint();
     void refreshArrivals();
@@ -203,12 +216,12 @@ function maybeShowHint() {
   write(HINT_KEY, record);
 }
 
-/** `{code} · {description}, {roadName} · ezbus` — must mirror the server-injected
- *  <title> in src/index.ts, or the tab title flips on hydration. */
+/** `bus stop {code} · {description}, {roadName} · live timing · ezbus` — must
+ *  mirror stopTitle in src/stop-page.ts for the shells the server leaves bare. */
 function plateTitle() {
   const s = data.stop;
   const name = [s.description, s.roadName].filter(Boolean).join(', ');
-  return name ? `${s.code} · ${name} · ezbus` : `${s.code} · ezbus`;
+  return [`bus stop ${s.code}`, name, 'live timing', 'ezbus'].filter(Boolean).join(' · ');
 }
 
 // --- the plate ----------------------------------------------------------------
@@ -241,7 +254,7 @@ function renderPlate() {
   // The opposite chip exists only when the server found a confident pair —
   // plain navigation, never a disabled control.
   const flip = opposite
-    ? `<a class="sp-act" href="/stop/${encodeURIComponent(opposite.code)}">⇄ Opposite · ${escape(
+    ? `<a class="sp-act" href="/stop/${encodeURIComponent(opposite.code)}"><span class="ic ic-swap" aria-hidden="true"></span> Opposite · ${escape(
         opposite.description,
       )}</a>`
     : '';
@@ -266,9 +279,9 @@ function renderPlate() {
         <button class="pin" type="button" data-act="pin"
                 aria-pressed="${pinned}"
                 aria-label="${pinned ? 'Unpin' : 'Pin'} ${escape(s.description)}"
-                title="${pinned ? 'Pinned to your board' : 'Keep this stop at the top'}">${
-                  pinned ? '★' : '☆'
-                }</button>
+                title="${pinned ? 'Pinned to your board' : 'Keep this stop at the top'}"><span class="ic ${
+                  pinned ? 'ic-star' : 'ic-star-line'
+                }" aria-hidden="true"></span></button>
       </div>
       <div class="sp-acts">
         <button type="button" class="sp-act" data-act="share">Share</button>
@@ -288,6 +301,10 @@ function togglePin() {
   write(PINS_KEY, pins);
   clearTimeout(copiedTimer);
   renderPlate();
+  el.pinNote.innerHTML = isPinned()
+    ? 'Pinned. This stop is now at the top of your <a href="/">ezbus home page</a>.'
+    : '';
+  el.plate.querySelector('[data-act="pin"]')?.focus();
 }
 
 /**
@@ -350,48 +367,27 @@ async function refreshArrivals() {
     const res = await fetch(`/api/arrivals?stops=${encodeURIComponent(code)}`);
     if (!res.ok) throw new Error(String(res.status));
     const batch = await res.json();
+    const receivedAt = Date.now();
     const entry = (batch.arrivals ?? []).find((e) => e.code === code) ?? null;
     liveServices = entry ? entry.services : null;
+    firstBuses = entry ? entry.firstBuses : null;
+    asOf = entry ? asOfFrom(entry.ageMs, receivedAt) : null;
     arrivalsFresh = true;
     stamp(batch.fetchedAt);
-    if (mode === 'ready') renderArrivals();
   } catch {
-    // Leave the last good timings on screen; the next tick tries again.
+    if (!arrivalsFresh) {
+      // The first request failed: stop pulsing and say so instead of waiting
+      // forever on bars that will never fill.
+      liveServices = null;
+      firstBuses = null;
+      asOf = null;
+      arrivalsFresh = true;
+    }
+    // Otherwise leave the last good timings on screen; the next tick tries again.
+  } finally {
+    heldUntil = 0;
+    if (mode === 'ready') renderArrivals();
   }
-}
-
-/** One arrival cell — route.js's etaCell, verbatim: the board's markup, no tags. */
-function etaCell(bus, index, now) {
-  const lead = index === 0;
-  const classes = ['eta'];
-  if (lead) classes.push('eta-lead');
-
-  if (!bus || !bus.estimatedArrival) {
-    return `<div class="${classes.join(' ')} eta-empty">
-      <span class="eta-value">–</span>${lead ? '<span class="eta-load"></span>' : ''}
-    </div>`;
-  }
-
-  const mins = minutesUntil(bus.estimatedArrival, now);
-  if (mins <= 1) classes.push('arriving');
-  if (!bus.monitored) classes.push('scheduled');
-
-  const value =
-    mins <= 0
-      ? '<span class="eta-value">Arr</span>'
-      : `<span class="eta-value">${mins}${lead ? '<span class="eta-unit">min</span>' : ''}</span>`;
-
-  const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
-  const load = label
-    ? `<span class="eta-load load-${escape(bus.load.toLowerCase())}" title="${escape(
-        LOAD_TITLE[bus.load],
-      )}">${escape(label)}</span>`
-    : lead
-      ? '<span class="eta-load"></span>'
-      : '';
-
-  const title = bus.monitored ? '' : ' title="Scheduled timing — bus not currently tracked"';
-  return `<div class="${classes.join(' ')}"${title}>${value}${load}</div>`;
 }
 
 /** The service number cell, linking through to the route page anchored here. */
@@ -425,9 +421,12 @@ function nextFirstBus(sched, nowDate, today) {
  */
 function serviceRow(serviceNo, live, sched, nowDate, today, now) {
   const buses = live?.buses ?? [];
+  // Buses that are all overdue still make a live row: etaCells drops them and
+  // draws three dashes, rather than the schedule claiming the service has ended.
   if (buses.length > 0) {
     return `<li class="service">${serviceLink(serviceNo)}
-      ${etaCell(buses[0], 0, now)}${etaCell(buses[1], 1, now)}${etaCell(buses[2], 2, now)}
+      ${etaCells(buses, now)}
+      ${serviceTo(live?.towards)}
     </li>`;
   }
 
@@ -456,30 +455,24 @@ function serviceRow(serviceNo, live, sched, nowDate, today, now) {
   }
 
   return `<li class="service">${serviceLink(serviceNo)}
-    ${etaCell(null, 0, now)}${etaCell(null, 1, now)}${etaCell(null, 2, now)}
+    ${etaCells([], now)}
   </li>`;
 }
 
-function arrivalsBody() {
+function arrivalsBody(now) {
   if (!arrivalsFresh) {
-    return `<div class="skeleton" aria-hidden="true">
-      <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-      <div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>
-    </div>`;
+    if (data.services.length === 0) {
+      return '<div class="card"><p class="card-msg">Checking for buses…</p></div>';
+    }
+    const rows = '<div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>'.repeat(
+      data.services.length,
+    );
+    return `<div class="card skeleton" aria-hidden="true"><div class="services-head"><span>Bus</span><span>Next</span><span>Then</span><span>After</span></div>${rows}</div>`;
   }
   if (liveServices === null) {
     return '<p class="card-msg">Timings unavailable — will retry.</p>';
   }
-  // Nothing running at all — outside operating hours — is the board's own
-  // sentence, whole-card; the per-service rows below are for the evening
-  // shoulder, where some services have ended and others are still coming.
-  if (liveServices.length === 0) {
-    return '<p class="card-msg">No buses at this hour.</p>';
-  }
 
-  // One clock read for the whole card, like the board's, so no two rows can
-  // disagree about the minute — or about what day it is.
-  const now = Date.now();
   const nowDate = new Date(now);
   const today = dayTypeFor(nowDate);
 
@@ -494,22 +487,39 @@ function arrivalsBody() {
   }
   for (const svc of live.values()) rows.push(serviceRow(svc.serviceNo, svc, null, nowDate, today, now));
 
-  return `<div class="services-head" aria-hidden="true">
+  // Nothing running at all — outside operating hours — keeps its rows under
+  // the sentence, so each service still says when it next runs.
+  const empty =
+    liveServices.length === 0
+      ? `<p class="card-msg">${escape(noBusesMessage({ firstBuses, now: nowDate }))}</p>`
+      : '';
+  if (liveServices.length === 0 && rows.length === 0) return empty;
+
+  return `${empty}<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
     <ul class="services">${rows.join('')}</ul>`;
 }
 
 function renderArrivals() {
+  const now = Date.now();
+  const schedKey = hasScheduled(liveServices, now)
+    ? ` <span class="sched-key">${escape(SCHEDULED_KEY)}</span>`
+    : '';
+  // The loading state carries its own card, matching the server's placeholders,
+  // so the section keeps its height before the first arrivals land.
+  const body = arrivalsFresh
+    ? `<div class="card">${timesOld(timesNotice({ asOf, now, heldUntil }))}${arrivalsBody(now)}</div>`
+    : arrivalsBody(now);
   el.arrivals.innerHTML = `
-    <p class="rt-sec">Next buses</p>
-    <div class="card">${arrivalsBody()}</div>`;
+    <h2 class="rt-sec">Next buses${schedKey}</h2>
+    ${body}`;
 }
 
 // --- the schedule table --------------------------------------------------------
 
 const DAY_TYPES = ['wd', 'sat', 'sun'];
-const DAY_LABEL = { wd: 'Weekdays', sat: 'Saturday', sun: 'Sunday' };
+const DAY_LABEL = { wd: 'Weekdays', sat: 'Saturday', sun: 'Sun &amp; PH' };
 
 function schedRows() {
   return data.services
@@ -527,6 +537,7 @@ function schedRows() {
           // "off-peak" instead of orphaning the unit onto its own line.
           offpeak ? `<span class="sp-offpeak">off-peak <b>${escape(offpeak)}</b></span>` : ''
         }</span>
+        ${serviceTo(svc.towards)}
       </li>`;
     })
     .join('');
@@ -541,11 +552,15 @@ function renderSched() {
   const seg = DAY_TYPES.map(
     (type) =>
       `<button type="button" data-day="${type}" class="${type === dayType ? 'on' : ''}"
-         aria-pressed="${type === dayType}">${DAY_LABEL[type]}</button>`,
+         aria-pressed="${type === dayType}"${
+           type === 'sun' ? ' aria-label="Sundays and public holidays"' : ''
+         }>${DAY_LABEL[type]}</button>`,
   ).join('');
+  const holiday = holidayLine(new Date());
 
   el.sched.innerHTML = `
-    <p class="rt-sec">Today at this stop</p>
+    <h2 class="rt-sec">Today at this stop</h2>
+    ${holiday ? `<p class="sp-holiday">${escape(holiday)}</p>` : ''}
     <div class="dir-toggle sp-seg" role="group" aria-label="Day of week">${seg}</div>
     <div class="card">
       <div class="sp-sched-head" aria-hidden="true">
@@ -572,12 +587,13 @@ function onDayTap(type) {
 
 /** The way back in when the URL's code is wrong: type the 5 digits off the pole. */
 function codeEntry() {
-  return `<form class="sp-code-entry" data-act="code-entry">
+  return `<form class="sp-code-entry" data-act="code-entry" novalidate>
       <label class="visually-hidden" for="sp-code-input">Stop code</label>
       <input id="sp-code-input" type="text" inputmode="numeric" autocomplete="off"
-             spellcheck="false" maxlength="5" pattern="[0-9]{5}" required
+             spellcheck="false" maxlength="5"
              placeholder="5-digit stop code" />
       <button type="submit" class="ghost">Go</button>
+      <p class="sp-code-error" role="alert"></p>
     </form>`;
 }
 
@@ -589,7 +605,7 @@ function renderGuard(sentence) {
     <p class="rt-sec">No such stop</p>
     <div class="guard">${sentence} Check the 5-digit code on the stop's pole or on the board.
       ${codeEntry()}
-      <div class="g-actions"><a href="/">← Back to board</a></div>
+      <div class="g-actions"><a href="/">See buses near you</a></div>
     </div>`;
 }
 
@@ -624,6 +640,28 @@ function renderAll() {
 }
 
 // --- wiring -------------------------------------------------------------------------
+
+/** Names the page the rider came from and uses history when that page is ours. */
+function wireBackLink() {
+  const link = document.querySelector('.back a');
+  if (!link) return;
+  const back = backLink({
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+    path: location.pathname,
+  });
+  link.textContent = back.label;
+  link.setAttribute('href', back.href);
+  if (!back.back) return;
+
+  link.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+}
 
 function onAction(event) {
   const act = event.target.closest('[data-act]');
@@ -664,20 +702,36 @@ el.coachDismiss.addEventListener('click', () => {
   write(HINT_KEY, dismissedHintRecord());
 });
 
-// The guard's code entry. `pattern` + `required` let the browser refuse junk
-// natively before this fires; the regex here is the same strict rule the
-// parser applies, so nothing invalid can navigate.
+// The guard's code entry. The browser's own validation is off so a wrong code
+// gets the page's sentence instead of a bubble; the regex here is the same
+// strict rule the parser applies, so nothing invalid can navigate.
 document.addEventListener('submit', (event) => {
   const form = event.target.closest?.('[data-act="code-entry"]');
   if (!form) return;
   event.preventDefault();
-  const value = form.querySelector('input')?.value.trim() ?? '';
-  if (/^\d{5}$/.test(value)) location.href = `/stop/${value}`;
+  const input = form.querySelector('input');
+  const value = input?.value.trim() ?? '';
+  if (/^\d{5}$/.test(value)) {
+    location.href = `/stop/${value}`;
+    return;
+  }
+  const error = form.querySelector('.sp-code-error');
+  if (error) error.textContent = 'A stop code has 5 digits, for example 52021.';
+  input?.setAttribute('aria-invalid', 'true');
+  input?.focus();
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refreshArrivals();
+  if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (arrivalsFresh && asOf !== null && now - asOf > REFRESH_ON_VIEW_MS) {
+    heldUntil = now + HOLD_MS;
+    renderArrivals();
+  }
+  void refreshArrivals();
 });
+
+window.addEventListener('online', () => void refreshArrivals());
 
 setInterval(() => void refreshArrivals(), REFRESH_MS);
 setInterval(() => {
@@ -685,6 +739,8 @@ setInterval(() => {
 }, TICK_MS);
 
 // --- boot ------------------------------------------------------------------------------
+
+wireBackLink();
 
 if (!code) {
   renderBadCode();

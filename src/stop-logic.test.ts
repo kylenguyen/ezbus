@@ -119,6 +119,89 @@ describe('dayTypeFor', () => {
     assert.equal(stop.dayTypeFor(new Date('nonsense')), 'wd');
     assert.equal(stop.dayTypeFor(null), 'wd');
   });
+
+  it('treats a public holiday as a Sunday', () => {
+    assert.equal(stop.dayTypeFor(new Date(2027, 0, 1, 12)), 'sun');
+    assert.equal(stop.dayTypeFor(new Date(2027, 1, 8, 12)), 'sun');
+    assert.equal(stop.dayTypeFor(new Date(2027, 0, 4, 12)), 'wd');
+  });
+
+  it('falls back to the day of the week in a year with no list', () => {
+    assert.equal(stop.dayTypeFor(new Date(2031, 0, 1, 12)), 'wd');
+  });
+});
+
+describe('holidayName', () => {
+  it('names the holiday', () => {
+    assert.equal(stop.holidayName(new Date(2027, 7, 9, 12)), 'National Day');
+    assert.equal(stop.holidayName(new Date(2027, 7, 10, 12)), null);
+    assert.equal(stop.holidayName(new Date('nonsense')), null);
+  });
+});
+
+describe('nextStart', () => {
+  const firstBuses = {
+    wd: [{ serviceNo: '157', time: '0538' }],
+    sat: [],
+    sun: [{ serviceNo: '61', time: '0600' }],
+  };
+
+  it("finds today's next first bus", () => {
+    assert.deepEqual(stop.nextStart({ firstBuses, now: new Date(2027, 0, 4, 4, 30) }), {
+      serviceNo: '157',
+      time: '05:38',
+      tomorrow: false,
+    });
+  });
+
+  it("looks to tomorrow once today's have gone", () => {
+    assert.deepEqual(stop.nextStart({ firstBuses, now: new Date(2027, 0, 4, 23, 50) }), {
+      serviceNo: '157',
+      time: '05:38',
+      tomorrow: true,
+    });
+  });
+
+  it("uses the holiday's times for tomorrow", () => {
+    assert.deepEqual(stop.nextStart({ firstBuses, now: new Date(2026, 11, 31, 23, 50) }), {
+      serviceNo: '61',
+      time: '06:00',
+      tomorrow: true,
+    });
+  });
+});
+
+describe('noBusesMessage', () => {
+  const firstBuses = {
+    wd: [{ serviceNo: '157', time: '0538' }],
+    sat: [],
+    sun: [],
+  };
+
+  it('words the empty stop', () => {
+    assert.equal(
+      stop.noBusesMessage({ firstBuses, now: new Date(2027, 0, 4, 4, 30) }),
+      'No buses at this hour. First bus: 157 at 05:38.',
+    );
+    assert.equal(
+      stop.noBusesMessage({ firstBuses, now: new Date(2027, 0, 4, 23, 50) }),
+      'No buses at this hour. First bus: 157 at 05:38 tomorrow.',
+    );
+    assert.equal(
+      stop.noBusesMessage({ firstBuses: null, now: new Date(2027, 0, 4, 4, 30) }),
+      'No buses at this hour.',
+    );
+  });
+});
+
+describe('holidayLine', () => {
+  it('explains the holiday timetable', () => {
+    assert.equal(
+      stop.holidayLine(new Date(2027, 0, 1, 12)),
+      "Public holiday (New Year's Day): buses follow Sunday times.",
+    );
+    assert.equal(stop.holidayLine(new Date(2027, 0, 4, 12)), '');
+  });
 });
 
 describe('fmtHHMM', () => {

@@ -97,7 +97,11 @@ convenience for capability, the default answer is no. Concretely:
     description, roadName, lat, lon}`, and `readOriginRecord` migrates that shape
     in place on read; bumping the key would have sent every returning user of
     that door back to the intro dialog, which is the exact failure the
-    grandfathering in `decideBoot` exists to prevent.
+    grandfathering in `decideBoot` exists to prevent. Pins are not a door and do
+    not stand in for a coordinate: with no fix they take the `pins` journey,
+    which shows the pinned stops alone without asking for a location and stores
+    nothing. Only a stored fix grandfathers a returning visitor into the gps
+    door, and a gps record with a fix still does.
   - `bus-board.recent.v1` — the last five addresses committed, most recent first,
     no timestamps. Not configuration, and not an exception to the rule below:
     there is nothing here to explain or to set. It is a cache of what the user
@@ -111,8 +115,9 @@ convenience for capability, the default answer is no. Concretely:
     shown, `{"shown": n}`, capped at three (`HINT_MAX_SHOWINGS` in
     [public/origin.js](public/origin.js)). It exists because the board's two doors
     are deliberately quiet: the stop name carries a chevron, and the bus number
-    carries nothing at all, so that one sentence is the **only** thing that ever
-    teaches the number is tappable. Retiring itself is the point — chrome that
+    carries no mark of its own — the whole row is its target — so that one
+    sentence is the **only** thing that ever teaches the number is tappable.
+    Retiring itself is the point — chrome that
     outlives its lesson is just a smaller board — and "Got it" writes the retired
     record straight away, whichever showing it lands on, so the count is the
     backstop for a rider who never presses anything rather than a second thing a
@@ -124,13 +129,17 @@ convenience for capability, the default answer is no. Concretely:
     service, `{"61": "43179", …}`, most recently used last and capped at 30
     services (`ANCHOR_LRU_MAX` in [public/route-logic.js](public/route-logic.js)).
     Written only when a stop is actually anchored — a tapped board card's
-    `?stop=`, a picker choice, a nearest-stop inference, the guard's "use it
-    anyway" — and **never** for the direction toggle's translated return stop,
-    which is displayed and not persisted, so toggling back restores the stop
-    the user actually chose. A remembered code the route no longer serves
+    `?stop=`, a picker choice, the anchor ladder, which keeps the direction on
+    screen when its nearest stop is within 400 m of the nearest on either side
+    and not past the 2 km guard and otherwise switches with a notice, and the
+    guard's "use it anyway" with the suggested stop's direction — and **never**
+    for the direction toggle's translated stop across the road, which is
+    displayed and not persisted, so toggling back restores the stop the user
+    actually chose. A remembered code the route no longer serves
     drops itself on the next visit, after its notice has been shown once.
     Orthogonal to the board's keys: it names stops per service, not a door,
     and changing the board's origin leaves it alone.
+  - `bus-board.return.v1` — `sessionStorage`, one card's place, 30 minutes, used once.
 - No new user-facing configuration. If a setting would need explaining, pick a
   sensible default instead. The first-visit entry choice is not an exception to
   this: a setting is something the user maintains and can be wrong about later,
@@ -333,7 +342,9 @@ public/app.js  ──GET /api/board?lat&lon&pinned──▶  index.ts
 One route, three answers: `/api/places` decides what a query means rather than
 making the client guess. Six digits are a postal code (`PlaceIndex.get`), five
 are a stop code (`StopIndex.get`, the escape hatch), anything else is an address
-search (`PlaceIndex.search`, ≤10 rows). `GET /api/stops` is **gone** — it 404s,
+search (`PlaceIndex.search`, ≤10 rows). Stop names and bus numbers are answered
+by [src/finder-links.ts](src/finder-links.ts), as links to their pages, never as
+places to rank the board from. `GET /api/stops` is **gone** — it 404s,
 which is deliberate: a page opened before a deploy goes on running the `app.js`
 it already loaded until someone reloads it, and a 404 makes that copy's existing
 `catch` say "Search is unavailable right now." over a working board, where a 200
@@ -344,16 +355,29 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 
 - [public/app.js](public/app.js) — glue only: elements, `fetch`, `localStorage`,
   event wiring. Every rule it applies is decided in
-  [public/origin.js](public/origin.js), which is pure and unit tested
+  [public/origin.js](public/origin.js), which is pure and unit tested; the
+  arrival row's markup comes from
+  [public/arrival-cells.js](public/arrival-cells.js), shared with the stop and
+  route pages
 - [public/stop.html](public/stop.html) — the stop page shell (`/stop/:code`),
   served by the route in `index.ts` with title/OG placeholders swapped
   server-side; valid generic HTML if ever served unreplaced
 - [public/stop.js](public/stop.js) — glue only, the same bargain as `app.js`:
   elements, `fetch`, storage, wiring; no storage key of its own — it reads and
-  writes the board's `pins.v1` and reads `loc.v1`, never prompting for location
+  writes the board's `pins.v1` and reads `loc.v1`, never prompting for location.
+  It must never overwrite a server-rendered `<title>`, because Google indexes
+  the rendered DOM; `src/stop-page.test.ts` pins it
 - [public/stop-logic.js](public/stop-logic.js) — the stop page's pure decision
   logic: no DOM, `fetch`, storage or clock, `now` is a parameter; unit tested
-  from `src/stop-logic.test.ts` via the same computed specifier as `origin.js`
+  from `src/stop-logic.test.ts` via the same computed specifier as `origin.js`.
+  It holds the public holiday list for Singapore, which must be extended every
+  year once the Ministry of Manpower announces the next year's dates; a year
+  with no entries falls back to the day of the week
+- [public/arrival-cells.js](public/arrival-cells.js) — the one copy of the arrival
+  row's markup, shared by the board, stop and route pages: pure functions that
+  return HTML strings, with no DOM, `fetch`, storage or clock, and every value
+  escaped through its own `escapeHtml`; unit tested from
+  `src/arrival-cells.test.ts` via the same computed specifier as `origin.js`
 - [public/route.html](public/route.html) + [src/route-page.ts](src/route-page.ts)
   — the route page (`/bus/:service`). The server injects the head tags, the
   header (whose `<h1>` is the route) and `#rt-static`: the "at a glance" facts,
@@ -371,13 +395,16 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
   per 30 s, and the picker one 1-code call per 30 s for its "next from the first
   stop" line. The home-screen offer stores nothing — "Not now" lasts the page
   view
-- [src/index.ts](src/index.ts) — Express routes, input validation, static files
+- [src/index.ts](src/index.ts) — Express routes, input validation, static files; unknown stops, buses and addresses answer 404 with an ezbus page, and 503 while either list is empty
+- [src/home-page.ts](src/home-page.ts) — the homepage's server-rendered links to interchanges and long routes; it picks them by number of services and number of stops, because the data says nothing about popularity
 - [src/stops.ts](src/stops.ts) — the whole stop list in memory; linear-scan
   nearest-neighbour, refreshed daily. A few thousand rows, so no index and no
   database. Keep it that way. It has **no `search()` any more** — the finder
-  searches addresses, and all that is left here for a 5-digit code is `get()`,
-  an exact `Map` lookup. Adding a scan back would put a second, worse finder
-  beside the indexed one.
+  searches addresses, stop names are answered by
+  [src/finder-links.ts](src/finder-links.ts) against `all()` as links to their
+  pages, never as places to rank the board from, and all that is left here for a
+  5-digit code is `get()`, an exact `Map` lookup. Adding a scan back would put a
+  second, worse finder beside the indexed one.
 - [src/places.ts](src/places.ts) — 121,360 addresses read from
   `data/sg-places.json.gz` into an inverted index over building and road names.
   Loaded synchronously *after* `listen()`, ~180 ms, ~38 MB retained. No refresh
@@ -388,13 +415,22 @@ for fresh loads as well; it is `no-cache` now (`STATIC_CACHE_CONTROL` in
 - [src/arrivals.ts](src/arrivals.ts) — per-stop arrivals, 5 at a time, one
   failed stop maps to `null` rather than failing the board. `null` is failure
   only: a stop with nothing running — DataMall returns no body at all outside
-  operating hours — maps to `[]`, and the two must stay distinguishable.
+  operating hours — maps to `[]`, and the two must stay distinguishable. Each
+  result carries `ageMs`, the age of its times when the server answered, which
+  keeps growing while the feed is down; the client uses it to say how old times
+  are.
+- [src/service-facts.ts](src/service-facts.ts) — pure facts about a service at a
+  stop, shared by both arrival endpoints: what a service is headed towards
+  (`towards` prefers DataMall's own destination over the route index, with a
+  loop named by where it turns) and a stop's first buses per day type when
+  nothing is running.
 - [src/cache.ts](src/cache.ts) — TTL cache with in-flight de-duplication,
   stale-on-error and per-key backoff on failure (a `Backoff` from
   [src/limiter.ts](src/limiter.ts)). All three properties are load-bearing;
   read the comment before changing it. On failure the entry is re-stamped to
   expire exactly when the backoff window does, so serving stale and refusing to
-  retry are one deadline rather than two.
+  retry are one deadline rather than two, and a failed refresh keeps the time
+  the value was loaded (`loadedAt`).
 - [src/limiter.ts](src/limiter.ts) — the rate-limiting state machines, kept
   apart from their callers because they are pure state plus an injected clock.
   `Backoff` (per key, used by `cache.ts`) and `CircuitBreaker` (global, used by
@@ -475,6 +511,9 @@ These are constraints, not preferences:
   `BusStopCode` as a 5-digit identifier — and the board is truncated to 8 stops
   *before* the fan-out, so one caller cannot fan out across the whole feed.
   Keep both. Pinned stops used to escape the cap; they no longer do.
+- Cloudflare adds its analytics script to every live page, outside this repo, so
+  no page may claim to have no analytics or no tracking; the homepage answer
+  names it, and `src/site-copy.test.ts` pins both.
 
 ## Deployment
 
@@ -602,7 +641,12 @@ followed by a red build.
   out of that one has to arrive on a timer. `showSkeleton()` tests the board's
   *markup*, not the `board` array — a real board on screen outranks placeholders,
   while `switchOrigin` and `startWithLocation` deliberately clear the markup and
-  keep the array.
+  keep the array. The gate is hidden only for a board ranked from a coordinate:
+  without one `loadBoard` shows `pinsGate` for the current pins, so unpinning the
+  last stop returns to the two doors, and `loadPinnedOnly` never touches the gate
+  at all, so the pins journey's message stays above the pins it loads. A refusal
+  likewise sits above whatever is drawn — the pins stay — and an unasked-for
+  refusal stays quiet only when a located board is already on screen.
 - Reading `localStorage` throws as well as writing it — Firefox with
   `dom.storage.enabled = false` throws on the access itself — so every read sits
   inside a `try` (`readRaw`, `readPins`, `readLoc`, `storedOriginMode`) and every

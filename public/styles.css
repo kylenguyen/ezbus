@@ -66,6 +66,14 @@
      and the crowding pills. */
   --radius: 4px;
 
+  /* Six text sizes, and no other font-size anywhere in this file. */
+  --t-1: 0.7rem;
+  --t-2: 0.8rem;
+  --t-3: 1rem;
+  --t-4: 1.2rem;
+  --t-5: 1.65rem;
+  --t-6: 2.1rem;
+
   /* The stencil face, used only where a number is being matched against something
      physical: the code on the pole, and the service on the front of the bus. Everything
      else stays on the system stack, which is better at 11px than any webfont. */
@@ -118,6 +126,29 @@
   display: none !important;
 }
 
+a {
+  color: var(--accent);
+}
+
+/* One drawn set, coloured by currentColor so it takes the palette in both schemes. */
+.ic {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.18em;
+  background: currentColor;
+  -webkit-mask: var(--ic) center / contain no-repeat;
+  mask: var(--ic) center / contain no-repeat;
+}
+.ic-star { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z'/%3E%3C/svg%3E"); }
+.ic-star-line { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z'/%3E%3C/svg%3E"); }
+.ic-pin { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E"); }
+.ic-search { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E"); }
+.ic-clock { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7v5.2l3.2 2'/%3E%3C/svg%3E"); }
+.ic-swap { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h15M15.5 5L19 8.5 15.5 12M20 15.5H5M8.5 12L5 15.5 8.5 19'/%3E%3C/svg%3E"); }
+.ic-loop { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12a7 7 0 1 0 2.2-5.1M4.5 4v4h4'/%3E%3C/svg%3E"); }
+
 html {
   -webkit-text-size-adjust: 100%; /* iOS landscape must not inflate the numbers */
   text-size-adjust: 100%;
@@ -137,7 +168,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: var(--t-3);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -194,15 +225,16 @@ main {
    `flex: none` for the same reason `#origin-chip` gets `min-width: 0`: they share a
    360px row and only one of the two is allowed to give way, and it is not this one.
 
-   `.wordmark` rides every wordmark rule: on stop.html the mark is a <p>, because
-   that page's h1 is the stop name on the plate (see h1.card-title in the stop-page
-   section below), and two h1s would make the heading ambiguous to everyone. */
+   `.wordmark` rides every wordmark rule: on stop.html and index.html the mark is a
+   <p>, because the page's h1 is the stop name on the plate (see h1.card-title in
+   the stop-page section below) or the start of the line below the wordmark, and two
+   h1s would make the heading ambiguous to everyone. */
 h1,
 .wordmark {
   margin: 0;
   flex: none;
   font-family: var(--display);
-  font-size: 1.6rem;
+  font-size: var(--t-5);
   font-weight: 700;
   letter-spacing: 0.005em;
   line-height: 1.1;
@@ -242,12 +274,16 @@ h1 a:focus-visible,
 .tagline {
   margin: 0.15rem 0 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--t-2);
 }
+
+/* The page's heading is the first words of this line, in the line's own type:
+   it says what the page is without taking height from the board. */
+.tagline h1 { display: inline; margin: 0; color: inherit; font: inherit; letter-spacing: normal; }
 
 /* Amber, because "not live" is worth a colour. Not bold: this is a mode the page is
    in for its whole session, and bold at the top of the page read as an error. */
-.tagline.mock {
+.tagline .mock {
   color: var(--standing);
 }
 
@@ -280,7 +316,7 @@ button.ghost {
   /* 2.75rem ≈ 44 px: the smallest thing a thumb hits reliably. */
   min-height: 2.75rem;
   padding: 0.5rem 0.9rem;
-  font-size: 0.9rem;
+  font-size: var(--t-3);
   white-space: nowrap;
 }
 
@@ -309,7 +345,7 @@ button.primary {
 .gate-msg {
   margin: 0 0 1rem;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: var(--t-3);
   text-wrap: pretty;
 }
 
@@ -379,13 +415,13 @@ dialog::backdrop {
 
 #intro h2 {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: var(--t-4);
   letter-spacing: -0.02em;
 }
 
 #intro p {
   margin: 0.6rem 0 0;
-  font-size: 0.95rem;
+  font-size: var(--t-3);
   text-wrap: pretty;
 }
 
@@ -398,12 +434,12 @@ dialog::backdrop {
 #intro .intro-sub {
   margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
 }
 
 #intro .intro-fine {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
 }
 
 /* No `showModal` (iOS below 15.4): the dialog renders in flow, so it needs its
@@ -418,19 +454,15 @@ dialog#intro.intro-inflow {
   margin: 1rem auto;
 }
 
-/* The card carries three decorative glyphs — 🚍 on the band, 📍 and 🔎 on the
-   doors. All three are `aria-hidden`, none is the only thing saying what it sits
-   beside, and none is below 1rem, because at 0.75rem an emoji is a smudge. They
-   render differently across Android and iOS; if one looks muddy on a real phone,
-   the fallback is this file's existing text-glyph idiom (★ ▾ ↻ ×) with the U+FE0E
-   selector. */
+/* The doors carry the drawn pin and search icons from the `.ic` set. Both are
+   `aria-hidden`, and neither is the only thing saying what it sits beside. */
 
 /* The same eyebrow treatment `.origins-head` gives a list heading: `Example`
    labels the same kind of thing. */
 #intro .intro-eyebrow {
   margin: 0 0 0.35rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -482,7 +514,7 @@ dialog#intro.intro-inflow {
 #intro .intro-band-name {
   margin: 0;
   font-family: var(--display);
-  font-size: 0.95rem;
+  font-size: var(--t-3);
   font-weight: 700;
   letter-spacing: 0.07em;
   line-height: 1.2;
@@ -551,7 +583,7 @@ dialog#intro.intro-inflow {
 .intro-door-mark {
   flex: none;
   width: 1.8rem;
-  font-size: 1.25rem;
+  font-size: var(--t-4);
   line-height: 1.2;
   text-align: center;
 }
@@ -559,14 +591,14 @@ dialog#intro.intro-inflow {
 .intro-door-text {
   min-width: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   line-height: 1.35;
 }
 
 .intro-door-text strong {
   display: block;
   color: var(--text);
-  font-size: 1rem;
+  font-size: var(--t-3);
   font-weight: 600;
 }
 
@@ -617,7 +649,7 @@ dialog#intro.intro-inflow {
 .origins-head {
   margin: 0 0 0.4rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -677,7 +709,7 @@ dialog#intro.intro-inflow {
 .origin-detail {
   display: block;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -698,7 +730,7 @@ dialog#intro.intro-inflow {
 .origin-status {
   display: block;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 400;
 }
 
@@ -732,7 +764,7 @@ dialog#intro.intro-inflow {
 .finder-hint {
   margin: 0.35rem 0 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
 }
 
 /* Only the clear button is positioned against this; the input fills it. */
@@ -748,12 +780,12 @@ input[type='search'] {
      0.85rem: a magnifier icon there costs ~1.65rem and the placeholder does not
      have it to give at 320 px (measured — see the note in index.html). */
   padding: 0.7rem 3rem 0.7rem 0.85rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 1rem; /* 16 px or iOS zooms the page on focus */
+  font-size: var(--t-3); /* 16 px or iOS zooms the page on focus */
 }
 
 /* Safari draws its own × inside a search field. Ours is always visible, sits at
@@ -780,7 +812,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 4px;
   background: none;
   color: var(--muted);
-  font-size: 1.35rem;
+  font-size: var(--t-4);
   line-height: 1;
 }
 
@@ -792,7 +824,7 @@ input[type='search']::-webkit-search-cancel-button {
 .results-head {
   margin: 0.7rem 0 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -855,14 +887,14 @@ input[type='search']::-webkit-search-cancel-button {
 .result-secondary {
   display: block;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-variant-numeric: tabular-nums;
 }
 
 .note {
   margin: 0.6rem 0 0;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--t-2);
 }
 
 /* --- the first-visit navigation tip ---
@@ -891,13 +923,13 @@ input[type='search']::-webkit-search-cancel-button {
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   text-wrap: pretty;
 }
 
-/* On the stop page the tip sits directly under the plate card, which carries no
-   margin of its own — on the board, the rows above the coach bring their own
-   bottom margins. 0.75rem is the gap the page's .rt-sec headings keep. */
+/* On the stop page the tip sits after the arrivals section, which carries no
+   bottom margin of its own — on the board, the rows above the coach bring their
+   own bottom margins. 0.75rem is the gap the page's .rt-sec headings keep. */
 .stop-main .coach {
   margin-top: 0.75rem;
 }
@@ -931,7 +963,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 4px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -954,6 +986,10 @@ input[type='search']::-webkit-search-cancel-button {
    press is a dim of whatever the scheme's accent is, which holds in both. */
 .coach-x:active {
   filter: brightness(0.92);
+}
+
+#sched-key {
+  margin: 0 0 0.5rem;
 }
 
 /* --- board --- */
@@ -1114,16 +1150,16 @@ input[type='search']::-webkit-search-cancel-button {
    .meta-code` inherits everything here except the size it enlarges. On the board the
    code no longer wears this rule — riders told us they read the board constantly and
    match the pole rarely, so there the markup moves the code into `.card-sub` and the
-   positional rule below takes over. Do not fold the two together: this one is 1.5rem
+   positional rule below takes over. Do not fold the two together: this one is `--t-5`
    stencil wherever a code still leads a head.
 
    `line-height: 1` and a hair of positive tracking: this is the one place the stencil
-   face is set large, and at 1.5rem Archivo Narrow's default leading opens a gap between
+   face is set large, and at `--t-5` Archivo Narrow's default leading opens a gap between
    the number and the name that reads as two separate blocks. */
 .meta-code {
   display: block;
   font-family: var(--display);
-  font-size: 1.5rem;
+  font-size: var(--t-5);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -1136,26 +1172,25 @@ input[type='search']::-webkit-search-cancel-button {
    The accepted trade-off is slower pole-matching, mitigated by position — the code is
    always the meta line's final item. It is still the only field guaranteed unique, which
    is why it is demoted and not deleted, and it stays in the card link's accessible name.
-   System face, not stencil: at 0.78rem the system stack wins (see the `--display` token's
+   System face, not stencil: at `--t-2` the system stack wins (see the `--display` token's
    comment). Colour is inherited from `.card-sub`'s `--muted`; tabular figures are
    inherited from the base rule above. */
 .card-sub .meta-code {
   display: inline;
   font-family: var(--sans);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 500;
   letter-spacing: 0.04em;
 }
 
-/* Leads the head now, half a step up from the 0.95rem it wore under the code — big
-   enough to be the recognised thing, still under the service number (1.15rem) and the
-   ETA (1.25rem). The margin the name carried under the code moves to `.sp-plate
-   .card-name`, where a code still sits above it. */
+/* Leads the head now at `--t-3` — big enough to be the recognised thing, still under
+   the service number and the ETA, both `--t-4`. The margin the name carried under the
+   code moves to `.sp-plate .card-name`, where a code still sits above it. */
 .card-name {
   display: block;
   margin-top: 0;
   font-weight: 650;
-  font-size: 1rem;
+  font-size: var(--t-3);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -1168,7 +1203,7 @@ input[type='search']::-webkit-search-cancel-button {
   align-items: center;
   gap: 0.1rem 0.4rem;
   margin-top: 0.15rem;
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 400;
   color: var(--muted);
 }
@@ -1188,7 +1223,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 3px;
   background: var(--surface);
   color: var(--text);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1204,7 +1239,7 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 4px;
   background: none;
   color: var(--muted);
-  font-size: 1.2rem;
+  font-size: var(--t-4);
   line-height: 1;
 }
 
@@ -1242,6 +1277,7 @@ input[type='search']::-webkit-search-cancel-button {
   top: -0.15rem;
   right: 0.45rem;
   margin: 0;
+  z-index: 2;
 }
 
 /* Clears the button's full 2.75rem target, not just the 1.2rem glyph it draws — name
@@ -1299,7 +1335,7 @@ input[type='search']::-webkit-search-cancel-button {
 .pin-fold-star {
   flex: none;
   color: var(--accent);
-  font-size: 1.2rem;
+  font-size: var(--t-4);
   line-height: 1;
 }
 
@@ -1309,14 +1345,14 @@ input[type='search']::-webkit-search-cancel-button {
 .pin-fold-label {
   flex: 1;
   min-width: 0;
-  font-size: 0.9rem;
+  font-size: var(--t-3);
   font-variant-numeric: tabular-nums;
 }
 
 .pin-fold-action {
   flex: none;
   color: var(--accent);
-  font-size: 0.9rem;
+  font-size: var(--t-3);
   font-weight: 600;
 }
 
@@ -1331,6 +1367,7 @@ input[type='search']::-webkit-search-cancel-button {
   display: grid;
   grid-template-columns: var(--col-service) 1.4fr 1fr 1fr;
   gap: var(--col-gap);
+  row-gap: 0;
   padding: 0.5rem 0.8rem;
 }
 
@@ -1340,7 +1377,7 @@ input[type='search']::-webkit-search-cancel-button {
 .services-head {
   padding-bottom: 0.3rem;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1380,7 +1417,7 @@ input[type='search']::-webkit-search-cancel-button {
 .service-no {
   display: block;
   font-family: var(--display);
-  font-size: 1.3rem;
+  font-size: var(--t-4);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0.01em;
@@ -1568,7 +1605,7 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .eta-value {
-  font-size: 1.15rem;
+  font-size: var(--t-4);
   font-weight: 650;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -1576,20 +1613,20 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .eta-lead .eta-value {
-  font-size: 1.65rem;
+  font-size: var(--t-5);
   letter-spacing: -0.02em;
 }
 
 .eta-unit {
   margin-left: 0.12rem;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 500;
 }
 
 .eta-load {
   min-height: 1rem;
-  font-size: 0.72rem;
+  font-size: var(--t-1);
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -1617,8 +1654,79 @@ input[type='search']::-webkit-search-cancel-button {
 .eta.scheduled .eta-value::after {
   content: '*';
   margin-left: 0.05rem;
-  font-size: 0.7em;
+  font-size: var(--t-1);
   vertical-align: super;
+}
+
+.service-to {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--t-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The button that unfolds the rest of a long stop's services, last in the card
+   body. Full width and a thumb target like every other control; the accent is
+   the sheet's existing interaction colour and the hidden numbers sit on their
+   own muted line below the label. */
+.more {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--t-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.more-list {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.times-old {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--t-2);
+  font-weight: 600;
+}
+
+.sched-key {
+  color: var(--muted);
+  font-size: var(--t-1);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.hp-key { margin: 0; padding: 0 0.8rem 0.5rem; }
+
+.rt-sec + .times-old {
+  border: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.rt-next .times-old {
+  flex-basis: 100%;
+  border: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.eta.too-soon .eta-value,
+.eta.too-soon .eta-load {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .load-sea {
@@ -1633,7 +1741,7 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--limited);
 }
 
-/* Crowding gets a tinted pill rather than bare coloured text: at 0.72rem it was the
+/* Crowding gets a tinted pill rather than bare coloured text: at 0.7rem it was the
    weakest colour signal on the card, and it is the answer to half the question the rider
    came with. Only the lead column ever carries a label (see `renderEta`), so this is one
    pill per row, not three.
@@ -1672,10 +1780,16 @@ input[type='search']::-webkit-search-cancel-button {
 .card-msg {
   padding: 0.85rem 0.8rem;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: var(--t-2);
 }
 
 /* --- footer --- */
+
+/* Links to bus interchanges and long routes, filled by the server. */
+.home-links { max-width: 46rem; margin: 2rem auto 0; width: 100%; }
+.home-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.home-chips a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--accent); font-size: var(--t-2); font-weight: 600; text-decoration: none; }
+.home-chips a:active { background: var(--surface-2); }
 
 /* --- FAQ ---
    Inert static prose between the board and the footer; app.js never touches it.
@@ -1690,7 +1804,7 @@ input[type='search']::-webkit-search-cancel-button {
 .faq-title {
   margin: 0 0 0.5rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 650;
 }
 
@@ -1706,7 +1820,7 @@ input[type='search']::-webkit-search-cancel-button {
    row over the 2.75rem tap minimum. */
 .faq-item summary {
   padding: 0.85rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1715,7 +1829,7 @@ input[type='search']::-webkit-search-cancel-button {
   margin: 0;
   padding: 0 0.75rem 0.85rem;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   line-height: 1.5;
 }
 
@@ -1723,7 +1837,7 @@ input[type='search']::-webkit-search-cancel-button {
   margin-top: auto; /* bottom of the viewport on a short page; see `body` */
   padding-top: 1.75rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   text-align: center;
   text-wrap: balance;
 }
@@ -1753,7 +1867,7 @@ input[type='search']::-webkit-search-cancel-button {
   }
 
   .services-head > span:last-child,
-  .service > .eta:last-child {
+  .service > .eta:nth-child(4) {
     display: none;
   }
 }
@@ -1773,12 +1887,15 @@ input[type='search']::-webkit-search-cancel-button {
 
   h1,
   .wordmark {
-    font-size: 1.55rem;
+    font-size: var(--t-5);
   }
 
   .board {
     grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr));
-    gap: 1rem;
+    grid-auto-flow: dense;
+    grid-auto-rows: 8px;
+    gap: 0 1rem;
+    align-items: start;
   }
 
   .card-head,
@@ -1812,6 +1929,25 @@ input[type='search']::-webkit-search-cancel-button {
 a.service-no {
   color: inherit;
   text-decoration: none;
+}
+
+/* Each service row is one tap target: the number's overlay covers the whole
+   row, and the stop name's covers the card head. `z-index: 1` keeps the overlay
+   above `.eta.scheduled`'s opacity stacking context; the pin is lifted over
+   the head's overlay so it remains its own target. The focus ring stays on the
+   number itself rather than the row. */
+.service,
+.sp-sched-row {
+  position: relative;
+}
+
+.service > .service-id > a.service-no::after,
+.sp-sched-row > .service-id > a.service-no::after,
+#board a.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 /* The board card's code and name are a link too (they open the stop page), and
@@ -1853,7 +1989,7 @@ a.card-link {
 .stop-main .back,
 .buses-main .back {
   margin: -0.5rem 0 0.1rem;
-  font-size: 0.8rem;
+  font-size: var(--t-2);
 }
 
 .route-main .back a,
@@ -1883,7 +2019,7 @@ a.card-link {
    matched against the blind on the front of the bus. */
 .rt-no {
   font-family: var(--display);
-  font-size: 2.1rem;
+  font-size: var(--t-6);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -1904,14 +2040,14 @@ a.card-link {
   font-family: var(--sans);
   letter-spacing: normal;
   font-weight: 650;
-  font-size: 0.92rem;
+  font-size: var(--t-3);
   line-height: 1.25;
 }
 
 .rt-meta {
   display: block;
   margin-top: 0.1rem;
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   color: var(--muted);
 }
 
@@ -1934,7 +2070,7 @@ a.card-link {
   border-radius: 0;
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
@@ -1962,7 +2098,7 @@ a.card-link {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
@@ -1970,7 +2106,7 @@ a.card-link {
 .rt-sec {
   margin: 0.75rem 0 0.3rem;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1996,7 +2132,7 @@ a.card-link {
 .spine li {
   position: relative;
   padding: 0.42rem 0.2rem 0.42rem 1.7rem;
-  font-size: 0.9rem;
+  font-size: var(--t-3);
 }
 
 .spine li::before {
@@ -2141,7 +2277,7 @@ a.card-link {
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   text-align: left;
 }
 
@@ -2162,10 +2298,30 @@ a.card-link {
   font-weight: 600;
 }
 
+/* A road heading on the rail above the stops on it: a label, not a stop. */
+.spine li.road {
+  color: var(--muted);
+  font-size: var(--t-2);
+  font-weight: 600;
+}
+
+.spine li.road::after {
+  display: none;
+}
+
+/* Above the first stop there is no line to ride in on, heading or not. */
+.spine li.road:first-child::before {
+  display: none;
+}
+
+.spine li.road:first-child + li::before {
+  top: 50%;
+}
+
 /* "Departs terminus" — the honest stand-in for upstream rows that do not exist. */
 .spine li.depart {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
 }
 
 .spine li.depart::after {
@@ -2176,12 +2332,12 @@ a.card-link {
    onto the name's line are gone — the flex line centres them for free. */
 .spine .stop-code {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--t-1);
   font-variant-numeric: tabular-nums;
 }
 
 .spine .eta-inline {
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -2189,7 +2345,7 @@ a.card-link {
 /* 0.7rem, not the mockup's 0.65 — nothing on a card goes below the sunlight
    floor, an ETA unit least of all. */
 .spine .eta-inline .eta-unit {
-  font-size: 0.7rem;
+  font-size: var(--t-1);
 }
 
 /* The inline ETA's placeholder while the first arrivals batch is in flight. */
@@ -2320,7 +2476,7 @@ a.card-link {
 .spine .cur-tag {
   order: 1;
   margin-left: auto;
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2365,13 +2521,13 @@ a.card-link {
 
 .hp-name {
   font-weight: 650;
-  font-size: 0.9rem;
+  font-size: var(--t-3);
 }
 
 .hp-sub {
   display: block;
   margin-top: 0.1rem;
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2386,7 +2542,7 @@ a.card-link {
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
@@ -2406,7 +2562,7 @@ a.card-link {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   color: var(--muted);
 }
 
@@ -2418,7 +2574,7 @@ a.card-link {
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2436,7 +2592,7 @@ a.card-link {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
@@ -2464,7 +2620,7 @@ a.card-link {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--accent);
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   font-weight: 600;
   text-align: left;
 }
@@ -2483,7 +2639,7 @@ a.card-link {
 .door-note {
   margin: -0.15rem 0 0.6rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
 }
 
 /* --- search results ---
@@ -2501,7 +2657,7 @@ a.card-link {
 }
 
 .rt-results li {
-  font-size: 0.9rem;
+  font-size: var(--t-3);
   cursor: pointer;
 }
 
@@ -2533,7 +2689,7 @@ a.card-link {
 .r-sub {
   margin-left: auto;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2548,7 +2704,7 @@ a.card-link {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
-  font-size: 0.85rem;
+  font-size: var(--t-2);
 }
 
 .g-actions {
@@ -2567,18 +2723,17 @@ a.card-link {
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
-/* The honesty line: the bus mark is read from timings, not GPS. 0.72rem sits
-   above the 0.7rem floor. */
+/* The honesty line: the bus mark is read from timings, not GPS. `--t-1` is the floor. */
 .honesty {
   margin: 0.5rem 0 0;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--t-1);
 }
 
 /* --- skeleton spine ---
@@ -2607,6 +2762,13 @@ a.card-link {
   background: var(--border);
 }
 
+/* The live part always reaches the bottom of the screen, so the written facts
+   below it start off screen and nothing in view moves when the route lands,
+   however short the route. 9rem is less than the masthead, the back link and
+   the header above it. A page that ends in a message lets go of the space. */
+#rt-body { min-height: calc(100vh - 9rem); min-height: calc(100svh - 9rem); }
+#rt-body.rt-ended { min-height: 0; }
+
 /* Very narrow phones: the spine gives up the right-edge stop codes before it
    crushes the names; the anchor panel's arrivals already drop their third
    column through the board's own 21.5rem rule above. */
@@ -2616,7 +2778,7 @@ a.card-link {
   }
 
   .rt-no {
-    font-size: 1.8rem;
+    font-size: var(--t-6);
   }
 }
 
@@ -2631,11 +2793,11 @@ a.card-link {
 /* The stencil code at the .rt-no step: on this page the five digits are the
    headline, being matched against the pole the reader is standing at. */
 .sp-plate .meta-code {
-  font-size: 2.1rem;
+  font-size: var(--t-6);
 }
 
 .sp-plate .card-name {
-  font-size: 1.05rem;
+  font-size: var(--t-3);
   /* The gap under the code. The board's `.card-name` dropped this when its code moved
      into the meta line; here the code is still above the name, so the air stays. */
   margin-top: 0.1rem;
@@ -2651,6 +2813,25 @@ a.card-link {
   height: 2.1rem;
 }
 
+.sp-pin-note {
+  margin: 0.4rem 0 0;
+  color: var(--text);
+  font-size: var(--t-2);
+}
+
+.sp-pin-note:empty {
+  display: none;
+}
+
+.sp-pin-note a {
+  color: var(--accent);
+}
+
+/* Rows and their placeholder bars share one height, so a row replaces a bar
+   in place. */
+#sp-arrivals .service,
+#sp-arrivals .sk-row { min-height: 5.4rem; align-content: center; }
+
 /* The plate's verbs — Share, and the flip to the opposite kerb. The .g-actions
    idiom (bare accent verbs, 44px targets) on the plate's own surface. */
 .sp-acts {
@@ -2664,12 +2845,13 @@ a.card-link {
 .sp-act {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 2.75rem;
   padding: 0.3rem 0;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -2682,7 +2864,7 @@ a.card-link {
   grid-column: 2 / -1;
   align-self: center;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -2694,6 +2876,12 @@ a.card-link {
 }
 
 /* --- "Today at this stop" --- */
+
+.sp-holiday {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--text);
+  font-size: var(--t-2);
+}
 
 /* The day control reuses .dir-toggle wholesale (three buttons instead of two);
    this only trims the gap to the eyebrow above it. */
@@ -2716,7 +2904,7 @@ a.card-link {
 .sp-sched-head {
   padding-bottom: 0.3rem;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2727,7 +2915,7 @@ a.card-link {
 }
 
 .sp-sched-row {
-  font-size: 0.9rem;
+  font-size: var(--t-3);
 }
 
 .sp-time,
@@ -2737,16 +2925,16 @@ a.card-link {
 }
 
 .sp-freq {
-  font-size: 0.82rem;
+  font-size: var(--t-2);
 }
 
-/* The off-peak headway under the peak one. 0.72rem sits above the floor. The
+/* The off-peak headway under the peak one. `--t-1` is the floor. The
    <b> holds the range and its unit together, so a narrow cell breaks after
    "off-peak" rather than stranding "min" on a line of its own. */
 .sp-offpeak {
   display: block;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: var(--t-1);
   font-weight: 400;
 }
 
@@ -2759,8 +2947,16 @@ a.card-link {
 
 .sp-code-entry {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.6rem;
+}
+
+.sp-code-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--t-2);
 }
 
 /* The same field dressing as the finder's search box; type="text" because the
@@ -2770,12 +2966,12 @@ a.card-link {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 1rem; /* 16 px or iOS zooms the page on focus */
+  font-size: var(--t-3); /* 16 px or iOS zooms the page on focus */
   font-variant-numeric: tabular-nums;
 }
 
@@ -2793,7 +2989,7 @@ a.card-link {
    nearby block stays. Tokens only, same as everything above. */
 
 /* The plate's title block is the page h1 on this page. The wordmark-sized h1
-   base rule up top would leak the display face and 1.6rem into the name and
+   base rule up top would leak the display face and `--t-5` into the name and
    road lines, so this restates the body's own type; each child span (the
    stencilled .meta-code included) then sets its own face and size exactly as
    it did when the title was a div. flex: 1 restores .card-title's share of
@@ -2801,7 +2997,7 @@ a.card-link {
 h1.card-title {
   flex: 1;
   font-family: var(--sans);
-  font-size: 1rem;
+  font-size: var(--t-3);
   font-weight: 400;
   letter-spacing: normal;
   line-height: 1.45;
@@ -2819,7 +3015,7 @@ h1.card-title {
 .sp-week th,
 .sp-week td {
   padding: 0.5rem 0.4rem;
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   font-weight: 400;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2840,7 +3036,7 @@ h1.card-title {
 .sp-week thead th {
   padding-bottom: 0.3rem;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2850,6 +3046,12 @@ h1.card-title {
 .sp-week tbody td {
   border-top: 1px solid var(--border);
 }
+
+/* Each bus is two rows: its number and where it goes, then its times. */
+.sp-week .sp-to { text-align: left; color: var(--muted); }
+.sp-week .sp-times td { border-top: 0; padding-top: 0; }
+
+.sp-about { margin: 1rem 0 0; color: var(--muted); font-size: var(--t-2); line-height: 1.5; }
 
 /* Nearby-stop rows: the .rt-results idiom — name leads, road and distance
    trail right, the whole row one 44px link. `.rt-stops` is the route page's
@@ -2891,7 +3093,7 @@ h1.card-title {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 650;
-  font-size: 0.9rem;
+  font-size: var(--t-3);
 }
 
 /* The distance is the actionable half, so it never gives way to a long name. */
@@ -2899,7 +3101,7 @@ h1.card-title {
 .rt-stops .nb-sub {
   margin-left: auto;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--t-2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2911,6 +3113,12 @@ h1.card-title {
 .bus-index .service-no {
   flex: none;
   width: var(--col-service);
+}
+
+/* On /buses, the row names and ends stay at --t-2: --t-3 cuts off 21 rows. */
+.bus-index .nb-name,
+.bus-index .nb-sub {
+  font-size: var(--t-2);
 }
 
 /* --- route page: the server-rendered static body ---
@@ -2929,6 +3137,8 @@ h1.card-title {
 h2.rt-sec {
   margin: 1.25rem 0 0.4rem;
 }
+
+.stop-main h2.rt-sec { margin: 0.75rem 0 0.3rem; }
 
 .rt-dir {
   margin: 0 0 0.75rem;
@@ -2987,7 +3197,7 @@ h2.rt-sec {
 .rt-dir-head {
   margin: 0;
   font-family: var(--sans);
-  font-size: 0.95rem;
+  font-size: var(--t-3);
   font-weight: 650;
   line-height: 1.25;
 }
@@ -2996,7 +3206,7 @@ h2.rt-sec {
   display: block;
   margin: 0.15rem 0 0;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3021,13 +3231,13 @@ h2.rt-sec {
 
 .rt-facts-list dt {
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
 .rt-facts-list dd {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   line-height: 1.4;
 }
 
@@ -3064,7 +3274,7 @@ h2.rt-sec {
 
 .rt-why-list li {
   padding: 0.5rem 0;
-  font-size: 0.85rem;
+  font-size: var(--t-2);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -3091,7 +3301,7 @@ h2.rt-sec {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--accent);
-  font-size: 0.9rem;
+  font-size: var(--t-3);
   font-weight: 650;
   text-decoration: none;
 }
@@ -3127,37 +3337,39 @@ h2.rt-sec {
 .rt-next-label {
   min-width: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--t-2);
   font-weight: 600;
 }
 
+/* Holds the line's height while its times load. */
 .rt-next-times {
   display: flex;
   align-items: baseline;
   gap: 0.7rem;
+  min-height: 1.6rem;
   font-variant-numeric: tabular-nums;
 }
 
 .rt-next-eta {
-  font-size: 0.95rem;
+  font-size: var(--t-3);
   font-weight: 650;
 }
 
 .rt-next-eta.lead {
   color: var(--accent);
-  font-size: 1.15rem;
+  font-size: var(--t-4);
   font-weight: 700;
 }
 
 .rt-next-eta .eta-unit {
   margin-left: 0.1rem;
-  font-size: 0.7rem;
+  font-size: var(--t-1);
   font-weight: 600;
 }
 
 .rt-next-msg {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
 }
 
 /* The anchor panel's way-on row: Pin, (Open board), All buses here. Text
@@ -3175,12 +3387,13 @@ h2.rt-sec {
 .hp-act {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 2.75rem;
   padding: 0;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -3205,7 +3418,7 @@ h2.rt-sec {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
 }
 
 .ih-acts {
@@ -3239,7 +3452,7 @@ h2.rt-sec {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--accent);
-  font-size: 0.82rem;
+  font-size: var(--t-2);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-decoration: none;

@@ -77,7 +77,7 @@ export const buildBusesIndex = (rows: BusesRow[]): string => {
     .map((row) => {
       const no = escapeHtml(row.serviceNo);
       const summary = row.loop
-        ? `⟲ Loop at ${escapeHtml(row.loopDesc || row.origin)}`
+        ? `<span class="ic ic-loop" aria-hidden="true"></span> Loop at ${escapeHtml(row.loopDesc || row.origin)}`
         : row.origin || row.destination
           ? `${escapeHtml(row.origin)} → ${escapeHtml(row.destination)}`
           : '';

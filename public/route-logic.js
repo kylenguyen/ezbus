@@ -7,7 +7,14 @@
 // computed-specifier way src/origin.test.ts imports origin.js — so do not
 // inline any of it back into the glue.
 
-import { isUsableCoord, originCoord, readOriginRecord } from './origin.js';
+import {
+  formatMetres,
+  isUsableCoord,
+  minutesUntil,
+  originCoord,
+  readOriginRecord,
+  upcomingBuses,
+} from './origin.js';
 
 // --- contract constants ---------------------------------------------------
 
@@ -15,10 +22,13 @@ import { isUsableCoord, originCoord, readOriginRecord } from './origin.js';
  * How far the nearest on-route stop may be before auto-anchoring stops being a
  * convenience and becomes a claim: past 2 km "nearest stop on this route to
  * you" is not a stop anyone is walking to, so the page asks instead of
- * assuming. The same bound caps a direction-toggle translation — a "return
- * stop" 2 km from where the user boards is not the return stop.
+ * assuming. The same bound caps a direction-toggle translation — a translated
+ * stop 2 km from where the user boards is not across the road.
  */
 export const GUARD_DISTANCE_M = 2000;
+
+/** A preferred direction may cost the rider this much extra walking. */
+export const SAME_PLACE_M = 400;
 
 /**
  * Upstream stops that carry a live ETA — the approach window. Four, so the
@@ -284,16 +294,25 @@ function nearestStop(stops, lat, lon) {
  *
  * @param {{serviceNo?: unknown, queryStop?: unknown,
  *   anchorsRaw?: string | null, originRaw?: string | null,
- *   locRaw?: string | null, directions?: Array<object> | null}} input
+ *   locRaw?: string | null, directions?: Array<object> | null,
+ *   preferDirection?: 1 | 2 | null}} input
  * @returns {{state: 'anchored', source: 'query' | 'remembered' | 'nearest',
  *     code: string, stop: object, direction: number | null, distanceM?: number,
  *     notices: Array<{reason: string, code: string, message: string}>,
  *     dropRemembered: boolean}
- *   | {state: 'guard', suggestion: {code: string, stop: object, distanceM: number},
- *     notices: Array<object>, dropRemembered: boolean}
+ *   | {state: 'guard', suggestion: {code: string, stop: object, distanceM: number,
+ *     direction: number | null}, notices: Array<object>, dropRemembered: boolean}
  *   | {state: 'picker', notices: Array<object>, dropRemembered: boolean}}
  */
-export function resolveAnchor({ serviceNo, queryStop, anchorsRaw, originRaw, locRaw, directions }) {
+export function resolveAnchor({
+  serviceNo,
+  queryStop,
+  anchorsRaw,
+  originRaw,
+  locRaw,
+  directions,
+  preferDirection,
+}) {
   const dirs = Array.isArray(directions) ? directions : [];
   const svc = normaliseService(serviceNo);
   const notices = [];
@@ -347,18 +366,53 @@ export function resolveAnchor({ serviceNo, queryStop, anchorsRaw, originRaw, loc
   if (coord && isUsableCoord(coord.lat, coord.lon)) {
     const all = [];
     for (const dir of dirs) for (const stop of Array.isArray(dir?.stops) ? dir.stops : []) all.push(stop);
-    const nearest = nearestStop(all, coord.lat, coord.lon);
-    if (nearest) {
-      const distanceM = Math.round(nearest.distanceM);
+    const near = nearestStop(all, coord.lat, coord.lon);
+    if (near) {
+      const nearDir =
+        dirs.find((dir) =>
+          (Array.isArray(dir?.stops) ? dir.stops : []).includes(near.stop),
+        ) ?? directionFor(dirs, near.stop.code);
+      const prefDir =
+        preferDirection === null || preferDirection === undefined
+          ? null
+          : dirs.find((dir) => dir?.direction === preferDirection) ?? null;
+      const own = prefDir
+        ? nearestStop(Array.isArray(prefDir.stops) ? prefDir.stops : [], coord.lat, coord.lon)
+        : null;
+
+      let chosen = { stop: near.stop, distanceM: near.distanceM, dir: nearDir };
+      if (own) {
+        const withinWalk = own.distanceM <= near.distanceM + SAME_PLACE_M;
+        const ownPastGuardNearNot =
+          own.distanceM > GUARD_DISTANCE_M && near.distanceM <= GUARD_DISTANCE_M;
+        if (withinWalk && !ownPastGuardNearNot) {
+          chosen = { stop: own.stop, distanceM: own.distanceM, dir: prefDir };
+        } else if (nearDir?.direction !== prefDir.direction) {
+          const destination = (dir) => {
+            const stops = Array.isArray(dir?.stops) ? dir.stops : [];
+            return stops[stops.length - 1]?.description ?? '';
+          };
+          notices.push({
+            reason: 'switched-direction',
+            code: near.stop.code,
+            message: `Showing buses to ${destination(nearDir)}. The nearest stop towards ${destination(
+              prefDir,
+            )} is ${formatMetres(Math.round(own.distanceM))} away.`,
+          });
+        }
+      }
+
+      const distanceM = Math.round(chosen.distanceM);
+      const direction = chosen.dir?.direction ?? null;
       // The comparison uses the unrounded distance: the guard is a rule about
       // the world, not about the label, and rounding first would let 2000.4 m
       // anchor as "2000".
-      if (nearest.distanceM <= GUARD_DISTANCE_M) {
-        return anchored('nearest', nearest.stop, { distanceM });
+      if (chosen.distanceM <= GUARD_DISTANCE_M) {
+        return anchored('nearest', chosen.stop, { distanceM, direction });
       }
       return {
         state: 'guard',
-        suggestion: { code: nearest.stop.code, stop: nearest.stop, distanceM },
+        suggestion: { code: chosen.stop.code, stop: chosen.stop, distanceM, direction },
         notices,
         dropRemembered,
       };
@@ -643,9 +697,11 @@ export function installHintVisible({ hasPrompt, dismissed, mode, anchorSource })
  *
  * `failed` (the fetch or the stop failed) and `none` (it worked, nothing is
  * coming) stay apart for the reason `filterServiceEta` gives. Up to three
- * buses, in the order DataMall listed them, skipping any without a parseable
- * timing; minutes are floored like the board's, and a timing already past
- * reads 0 — the caller shows it as "Arr", as the anchor panel does.
+ * upcoming buses, in the order DataMall listed them, skipping any without a
+ * parseable timing or more than the overdue limit past; minutes are floored
+ * like the board's, and a timing already past reads 0 — the caller shows it as
+ * "Arr", as the anchor panel does. A service with buses whose times have all
+ * gone is `ok` with no minutes, not `none`.
  *
  * @param {Parameters<typeof filterServiceEta>[0]} entry
  * @param {unknown} serviceNo
@@ -655,14 +711,18 @@ export function installHintVisible({ hasPrompt, dismissed, mode, anchorSource })
 export function departureSummary(entry, serviceNo, now) {
   const buses = filterServiceEta(entry, serviceNo);
   if (buses === null) return { state: 'failed' };
-  const times = buses
-    .map((bus) =>
-      bus && typeof bus.estimatedArrival === 'string' ? Date.parse(bus.estimatedArrival) : NaN,
-    )
-    .filter(Number.isFinite)
-    .slice(0, 3);
-  if (times.length === 0) return { state: 'none' };
-  return { state: 'ok', minutes: times.map((at) => Math.max(0, Math.floor((at - now) / 60_000))) };
+  const readable = buses.some((bus) => {
+    if (!bus || typeof bus.estimatedArrival !== 'string') return false;
+    return Number.isFinite(Date.parse(bus.estimatedArrival));
+  });
+  if (!readable) return { state: 'none' };
+  const upcoming = upcomingBuses(buses, now).slice(0, 3);
+  return {
+    state: 'ok',
+    minutes: upcoming.map((bus) =>
+      Math.max(0, Math.floor((Date.parse(bus.estimatedArrival) - now) / 60_000)),
+    ),
+  };
 }
 
 /**
@@ -672,6 +732,72 @@ export function departureSummary(entry, serviceNo, now) {
  * different bus.
  */
 const JUMP_TOLERANCE_MS = 90_000;
+
+/** A lead's readable arrival timing, or null when it cannot be read. */
+function readableArrival(lead) {
+  const value = lead?.estimatedArrival;
+  if (!value) return null;
+  return Number.isFinite(new Date(value).getTime()) ? value : null;
+}
+
+/**
+ * Minutes for one bus approaching the last entry; null where it is a different
+ * bus or unknown.
+ *
+ * @param {Array<{estimatedArrival?: string | null} | null | undefined>
+ *   | null | undefined} leads
+ * @param {number} now epoch milliseconds — a parameter, never a clock read
+ * @returns {Array<number | null>}
+ */
+export function approachMinutes(leads, now) {
+  const list = Array.isArray(leads) ? leads : [];
+  const minutes = list.map(() => null);
+  if (list.length === 0) return minutes;
+
+  const lastIndex = list.length - 1;
+  const lastIso = readableArrival(list[lastIndex]);
+  if (lastIso === null) return minutes;
+
+  let cur = lastIso;
+  let curTs = new Date(cur).getTime();
+  minutes[lastIndex] = minutesUntil(cur, now);
+  for (let i = lastIndex - 1; i >= 0; i -= 1) {
+    const value = readableArrival(list[i]);
+    if (value === null) break;
+    const ts = new Date(value).getTime();
+    if (ts - curTs > JUMP_TOLERANCE_MS) break;
+    if (ts < curTs) {
+      curTs = ts;
+      cur = value;
+    }
+    minutes[i] = minutesUntil(cur, now);
+  }
+  return minutes;
+}
+
+/**
+ * Road name to print above each listed stop, '' where the road has not changed.
+ *
+ * @param {Array<object> | null | undefined} stops
+ * @param {Array<number> | null | undefined} indices
+ * @returns {string[]}
+ */
+export function roadLabels(stops, indices) {
+  const list = Array.isArray(stops) ? stops : [];
+  const labels = [];
+  let last = '';
+  for (const index of Array.isArray(indices) ? indices : []) {
+    const stop = list[index];
+    const road = typeof stop?.roadName === 'string' ? stop.roadName : '';
+    if (!road || road === last) {
+      labels.push('');
+      continue;
+    }
+    last = road;
+    labels.push(road);
+  }
+  return labels;
+}
 
 /**
  * Where the lead bus sits in the approach window, or null.

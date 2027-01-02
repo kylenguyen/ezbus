@@ -30,8 +30,15 @@ export interface Place {
   lon: number;
 }
 
+/** A bus or stop named by the finder, offered as a link to its page rather than
+ *  a row to rank the board from. */
+export type FinderLink =
+  | { kind: 'bus'; serviceNo: string; summary: string }
+  | { kind: 'stop'; code: string; description: string; roadName: string };
+
 export interface PlacesResponse {
   places: Place[];
+  links: FinderLink[];
 }
 
 /**
@@ -105,6 +112,11 @@ export interface StopService {
   freq: ServiceFreq;
 }
 
+/** A service at a stop, with where it is headed from there. */
+export interface StopServiceTowards extends StopService {
+  towards: string | null;
+}
+
 /**
  * A route stop joined against the stop list for display. When a route record's
  * code is missing from `StopIndex` — the two feeds can drift for a day — the
@@ -159,7 +171,7 @@ export interface StopResponse {
   /** Null when no confident pair exists — the client omits the chip, never
    *  disables it. */
   opposite: Pick<BusStop, 'code' | 'description'> | null;
-  services: StopService[];
+  services: StopServiceTowards[];
   fetchedAt: string;
   mock: boolean;
 }
@@ -182,25 +194,50 @@ export interface ArrivalBus {
   monitored: boolean;
 }
 
+/** What lta.ts and mock.ts produce. */
 export interface ArrivalService {
   serviceNo: string;
   operator: string;
   buses: ArrivalBus[];
+  /** DataMall `NextBus.DestinationCode`: where the next bus ends. Null when absent. */
+  destinationCode: string | null;
+}
+
+/** What the client receives. */
+export interface ServiceTimes {
+  serviceNo: string;
+  operator: string;
+  buses: ArrivalBus[];
+  /** "to Blk 112" or "Loop at Opp Blk 101"; null when unknown. Plain text: escape it. */
+  towards: string | null;
+}
+
+export interface FirstBus {
+  serviceNo: string;
+  /** HHMM */
+  time: string;
+}
+export interface FirstBuses {
+  wd: FirstBus[];
+  sat: FirstBus[];
+  sun: FirstBus[];
+}
+
+/** Shared by BoardStop and each /api/arrivals entry. */
+export interface StopTimes {
+  /** [] means nothing is running; null means the call failed. */
+  services: ServiceTimes[] | null;
+  /** How old the times were when the server answered. Null only when services is null. */
+  ageMs: number | null;
+  /** Sent only when services is []; null otherwise, and when the stop has no first buses. */
+  firstBuses: FirstBuses | null;
 }
 
 /** One card on the board: where the stop is, and what is coming. */
-export interface BoardStop extends BusStop {
+export interface BoardStop extends BusStop, StopTimes {
   /** Null when the visitor has not shared a location. */
   distanceM: number | null;
   pinned: boolean;
-  /**
-   * Two different absences, and the difference is load-bearing:
-   * `[]` means the call succeeded and nothing is running — outside operating
-   * hours DataMall answers with no body at all — while `null` means the call
-   * itself failed and the rest of the board stands without this stop. Only
-   * `null` is a failure signal; backoff and the breaker must ignore `[]`.
-   */
-  services: ArrivalService[] | null;
 }
 
 export interface BoardResponse {
@@ -212,7 +249,7 @@ export interface BoardResponse {
 
 export interface ArrivalsResponse {
   /** `services` splits empty from failed exactly as `BoardStop.services` does. */
-  arrivals: Array<{ code: string; services: ArrivalService[] | null }>;
+  arrivals: Array<{ code: string } & StopTimes>;
   fetchedAt: string;
   mock: boolean;
 }

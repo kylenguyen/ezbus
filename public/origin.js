@@ -44,17 +44,16 @@ export function formatMetres(metres) {
 }
 
 /**
- * Distance plus a walking time, as the cards have always shown it.
+ * Distance plus a walking time, as the cards have always shown it. Beyond the
+ * walkable range the distance is printed alone, with no walking time.
  *
  * @param {unknown} metres
  * @returns {string}
  */
 export function formatDistance(metres) {
   if (typeof metres !== 'number') return '';
-  // ~80 m/min, rough by design. The floor keeps a very short walk off "0 min
-  // walk"; the stop you are actually standing at never reaches here, because
-  // `distanceLabel` answers "Here" below AT_STOP_M first.
-  const walk = Math.max(1, Math.round(metres / 80));
+  const walk = walkMinutes(metres);
+  if (walk === 0) return formatMetres(metres);
   return `${formatMetres(metres)} · ${walk} min walk`;
 }
 
@@ -169,11 +168,13 @@ function parseLastFix(raw) {
 /**
  * The whole first-visit-versus-returning decision, grandfathering included.
  *
- * A usable origin record wins outright. Otherwise anyone who already holds a
- * fix or a pin is an existing user who must never be shown an introduction to a
- * site they have been using, so synthesise the gps record they would have had
- * and tell the caller to persist it (`persist: true`). Only a genuinely empty
- * profile gets the intro.
+ * A usable origin record wins, except a gps record with no fix when there are
+ * pins: that takes the `pins` journey below. Otherwise anyone who already holds a
+ * fix is an existing user who must never be shown an introduction to a site
+ * they have been using, so synthesise the gps record they would have had and
+ * tell the caller to persist it (`persist: true`). Pins do not stand in for a
+ * coordinate: with no fix they take the `pins` journey, which shows the pinned
+ * stops alone, asks for no location and persists nothing.
  *
  * A legacy `{mode:'stop'}` record therefore lands on `'place'` with
  * `persist: false`: `readOriginRecord` migrated it, so it is a usable record and
@@ -182,14 +183,25 @@ function parseLastFix(raw) {
  *
  * @param {{originRaw?: string | null, locRaw?: string | null, pinCount?: number,
  *   now: number}} input
- * @returns {{journey: 'intro' | 'gps' | 'place', origin: object | null, persist: boolean}}
+ * @returns {{journey: 'intro' | 'gps' | 'place' | 'pins', origin: object | null, persist: boolean}}
  */
 export function decideBoot({ originRaw, locRaw, pinCount, now }) {
   const origin = readOriginRecord(originRaw);
-  if (origin) return { journey: origin.mode, origin, persist: false };
+  const pins = (pinCount ?? 0) > 0;
+  const fix = parseLastFix(locRaw);
 
-  if (parseLastFix(locRaw) || (pinCount ?? 0) > 0) {
+  if (origin) {
+    if (origin.mode === 'gps' && !fix && pins) {
+      return { journey: 'pins', origin: null, persist: false };
+    }
+    return { journey: origin.mode, origin, persist: false };
+  }
+
+  if (fix) {
     return { journey: 'gps', origin: { mode: 'gps', at: now }, persist: true };
+  }
+  if (pins) {
+    return { journey: 'pins', origin: null, persist: false };
   }
 
   return { journey: 'intro', origin: null, persist: false };
@@ -260,45 +272,40 @@ export function shouldRelocateOnFocus(origin, lastLoc, now) {
 // --- copy ---------------------------------------------------------------
 
 /**
- * The masthead tagline: where the board is ranked from, and where its timings come
- * from. Both clauses, always — which is the change.
+ * The second half of the masthead line: where the board is ranked from, and
+ * whether its timings are live. The heading before it says what the page is.
  *
- * The two claims must not race: "demo data" contradicts "live from LTA". That used
- * to be a guard in `app.js`, which overwrote this sentence with the mock warning
- * and latched so it could never be overwritten back — so the demo notice
- * permanently destroyed the only line saying where the board was. Taking `mock` as
- * an input makes the contradiction impossible by construction instead: there is
- * one sentence, it is composed here, and no caller can produce half of it.
+ * The two claims must not race: "demo timings" contradicts "live". Taking `mock`
+ * as an input makes the contradiction impossible by construction: there is one
+ * sentence, it is composed here, and no caller can produce half of it.
  *
  * `mock` is read for truthiness rather than compared to `true`. The lenient
- * reading is the safe one here — an omitted argument keeps the wording every
- * existing caller already gets, and the failure it risks is claiming demo data
- * when there is none, which is visible on the first load rather than a silent
- * false claim of live data.
+ * reading is the safe one here — an omitted argument keeps the live wording, and
+ * the failure it risks is claiming demo data when there is none, which is visible
+ * on the first load rather than a silent false claim of live data.
  *
  * @param {object | null} origin
  * @param {unknown} [mock] whether the board's timings are synthetic
  * @returns {string}
  */
 export function taglineFor(origin, mock) {
-  // The long name, not the label: the tagline has a line to itself, so this is
-  // one of the two places with room to say where the board actually is.
+  // The long name, not the label: the tagline has room to say where the board
+  // actually is, which the short label in the chip does not.
   const where =
     origin?.mode === 'place'
-      ? `Stops near ${origin.name}`
+      ? `stops near ${origin.name}`
       : origin?.mode === 'gps'
-        ? 'Stops nearest you'
+        ? 'stops near you'
         : // No door taken yet — behind the intro, and on the dismissal gate. "Stops
-          // nearest you" over a page with no board describes something that is not
-          // on screen, in a mode nothing has been granted for: the same claim
+          // near you" over a page with no board describes something that is not on
+          // screen, in a mode nothing has been granted for: the same claim
           // `chipState` already refuses to make.
-          'Any stop in Singapore';
+          'every stop';
 
-  // The provenance, which is the one thing worth saying before a door is chosen
-  // and is true either way. It stops naming LTA in mock mode because in mock mode
-  // none of it came from LTA; the wording is what a rider needs to know about the
-  // numbers, not what a deploy needs to know about its configuration.
-  return mock ? `${where} · demo timings, not live` : `${where} · live bus timing from LTA`;
+  // It says "live" or "demo" and never names LTA in mock mode, because in mock
+  // mode none of it came from LTA; the wording is what a rider needs to know
+  // about the numbers, not what a deploy needs to know about its configuration.
+  return mock ? `demo timings, not live, at ${where}` : `live at ${where}`;
 }
 
 /**
@@ -330,6 +337,48 @@ export function gateMessageFor(origin) {
 export function noStopsMessage(origin) {
   if (origin?.mode === 'place') return `No bus stops found near ${origin.label}.`;
   return 'No bus stops found near you.';
+}
+
+/** The distance past which a board is outside Singapore, not around the rider. */
+const OUT_OF_REACH_M = 5000;
+
+/**
+ * Drops unpinned stops when the nearest of them is out of reach of the
+ * coordinate the board was ranked from. A pins-only board, an unlocated board
+ * and mock mode all keep their stops: none has the evidence or the real
+ * geography to say a stop is too far.
+ *
+ * @param {{stops: object[], located: boolean, mock: boolean}} input
+ * @returns {{stops: object[], outOfReach: boolean}}
+ */
+export function withinReach({ stops, located, mock }) {
+  const list = Array.isArray(stops) ? stops : [];
+  if (!located || mock) return { stops: list, outOfReach: false };
+
+  const distances = list
+    .filter((stop) => !stop?.pinned)
+    .map((stop) => stop?.distanceM)
+    .filter((distance) => typeof distance === 'number' && Number.isFinite(distance));
+  if (distances.length === 0) return { stops: list, outOfReach: false };
+  if (Math.min(...distances) <= OUT_OF_REACH_M) return { stops: list, outOfReach: false };
+
+  return {
+    stops: list.filter((stop) => stop?.pinned),
+    outOfReach: true,
+  };
+}
+
+/**
+ * The gate sentence when the nearest unpinned stop is beyond 5 km. In place
+ * mode the address is named, because "near you" would describe a board that is
+ * not around the rider.
+ *
+ * @param {object | null} origin
+ * @returns {string}
+ */
+export function outOfReachMessage(origin) {
+  const where = origin?.mode === 'place' ? origin.label : 'you';
+  return `No bus stops within 5 km of ${where}. ezbus covers Singapore only.`;
 }
 
 /**
@@ -492,6 +541,34 @@ export function dismissGate(variant) {
  */
 export const ADDRESS_DOOR_LABEL = 'Enter an address';
 
+/**
+ * The message and doors above a board showing pinned stops and nothing else.
+ * With no pins it is the dismissal gate unchanged, so unpinning the last stop
+ * leads straight back to the two doors. With no usable location, only the
+ * address door remains, in the primary slot for the same reason as `dismissGate`.
+ *
+ * @param {'full' | 'insecure' | 'unsupported'} variant from `introVariant`
+ * @param {number} pinCount
+ * @returns {{message: string, primary: {label: string, door: 'gps' | 'code'},
+ *   secondary: {label: string, door: 'gps' | 'code'} | null}}
+ */
+export function pinsGate(variant, pinCount) {
+  if (!(pinCount > 0)) return dismissGate(variant);
+  if (variant === 'full') {
+    return {
+      message:
+        'These are your pinned stops. To see the stops around you too, use your location or enter an address.',
+      primary: { label: 'Use my current location', door: 'gps' },
+      secondary: { label: ADDRESS_DOOR_LABEL, door: 'code' },
+    };
+  }
+  return {
+    message: 'These are your pinned stops. To see the stops around a place too, enter an address.',
+    primary: { label: ADDRESS_DOOR_LABEL, door: 'code' },
+    secondary: null,
+  };
+}
+
 // --- the chip and the finder --------------------------------------------
 
 /** U+25BE BLACK DOWN-POINTING SMALL TRIANGLE — a character, not an icon font. */
@@ -568,15 +645,17 @@ const COMMIT_HINT = 'Enter a 6-digit postal code, or at least two letters.';
  * 3. Six digits, with or without the `S` a Singaporean naturally types.
  * 4. Five digits — the stop-code escape hatch.
  * 5. Too little typed.
- * 6. Rows on screen and nothing to disambiguate them: wait. Committing the top
+ * 6. A single unambiguous link: a bus link at the top is what the typed service
+ *    names, and a lone stop link is the only match.
+ * 7. Rows on screen and nothing to disambiguate them: wait. Committing the top
  *    row would guess between places the user can see and has not chosen.
- * 7. Nothing matched, in `finderState`'s exact words.
+ * 8. Nothing matched, in `finderState`'s exact words.
  *
  * A row that reaches here is already rankable — `finderState` drops the rest
  * before they are rendered — so this no longer re-checks coordinates the way the
  * stop-code version had to.
  *
- * @param {{value?: unknown, rows?: Array<{place?: Place | null}> | null,
+ * @param {{value?: unknown, rows?: Array<{place?: Place | null, link?: unknown}> | null,
  *   status?: 'idle' | 'searching' | 'ok' | 'offline', activeIndex?: unknown}} input
  * @returns {{action: 'choose', index: number} | {action: 'note', message: string} |
  *   {action: 'wait'}}
@@ -593,7 +672,11 @@ export function commitDecision({ value, rows, status, activeIndex }) {
   if (status === 'offline') return { action: 'wait' };
 
   const active = Number.isFinite(activeIndex) ? Math.trunc(activeIndex) : -1;
-  if (active >= 0 && active < list.length && list[active]?.place) {
+  if (
+    active >= 0 &&
+    active < list.length &&
+    (list[active]?.place || linkRow(list[active]?.link))
+  ) {
     return { action: 'choose', index: active };
   }
 
@@ -615,7 +698,12 @@ export function commitDecision({ value, rows, status, activeIndex }) {
   // how much is needed.
   if (query.length < 2) return { action: 'note', message: COMMIT_HINT };
 
-  if (list.some((row) => row?.place)) return { action: 'wait' };
+  const first = list[0];
+  const firstLink = first?.link && linkRow(first.link) ? first.link : null;
+  if (firstLink?.kind === 'bus') return { action: 'choose', index: 0 };
+  if (list.length === 1 && firstLink?.kind === 'stop') return { action: 'choose', index: 0 };
+
+  if (list.some((row) => row?.place || linkRow(row?.link))) return { action: 'wait' };
 
   // Same sentence `finderState` already wrote under the box; Enter should not
   // rephrase a fact the user is already looking at.
@@ -934,14 +1022,14 @@ function recentKey(place) {
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /** What the panel says when there is one character in the box. */
-const SHORT_NOTE = 'Keep typing — 2 letters, or a 6-digit postal code.';
+const SHORT_NOTE = 'Keep typing — 2 letters, a 6-digit postal code, or "bus 8".';
 
 /**
  * The no-match sentence. A constant because `commitDecision` must return the
  * exact same bytes: pressing Enter should never rephrase a fact the user is
  * already reading under the box.
  */
-const NO_MATCH_NOTE = 'No address matched.';
+const NO_MATCH_NOTE = 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).';
 
 /** Shown when the search request itself failed — the board and the pins are fine. */
 const OFFLINE_NOTE = 'Search is unavailable right now.';
@@ -1073,15 +1161,49 @@ export function originsState({ origin, recents, geolocationSupported }) {
 }
 
 /**
+ * A bus or stop offered by the finder, as one row: its page, what leads and what
+ * sits underneath it. Null for a link missing any field it needs, so the caller
+ * can drop it before it is rendered.
+ *
+ * @param {unknown} link
+ * @returns {{href: string, primary: string, secondary: string} | null}
+ */
+export function linkRow(link) {
+  if (!link || typeof link !== 'object' || Array.isArray(link)) return null;
+  if (link.kind === 'bus') {
+    if (typeof link.serviceNo !== 'string' || !link.serviceNo) return null;
+    if (typeof link.summary !== 'string') return null;
+    return {
+      href: `/bus/${encodeURIComponent(link.serviceNo)}`,
+      primary: `Bus ${link.serviceNo}`,
+      secondary: link.summary,
+    };
+  }
+  if (link.kind === 'stop') {
+    if (typeof link.code !== 'string' || !link.code) return null;
+    if (typeof link.description !== 'string' || !link.description) return null;
+    if (typeof link.roadName !== 'string') return null;
+    const road = link.roadName.trim();
+    return {
+      href: `/stop/${encodeURIComponent(link.code)}`,
+      primary: link.description,
+      secondary: road ? `Stop ${link.code} · ${road}` : `Stop ${link.code}`,
+    };
+  }
+  return null;
+}
+
+/**
  * The whole finder panel, decided in one place: six states, and every attribute
  * the apply site sets, so `app.js` is a run of one-line assignments with no
  * branch left in it.
  *
- * Rows arrive already converted — each carries a ready `Place` — so committing is
- * `choosePlace(rows[i].place)` with no second lookup and no branch on where the
- * row came from. Anything without a rankable `Place` is dropped here rather than
- * refused on tap: a row that cannot become an origin should never have been on
- * screen.
+ * Rows arrive already converted — each carries a ready `Place`, or a `link` that
+ * `linkRow` accepts — so committing is `choosePlace(rows[i].place)` or opening
+ * the link, with no second lookup.
+ * Anything without a rankable `Place` or a valid link is dropped here rather than
+ * refused on tap: a row that cannot become an origin or open a page should never
+ * have been on screen.
  *
  * **Search results and nothing else.** This used to fill `idle`, `short` and
  * `offline` with the Recent list, which is why `#results` carried the wrong
@@ -1097,10 +1219,11 @@ export function originsState({ origin, recents, geolocationSupported }) {
  * caller sends the digits the server can resolve rather than the prefix a
  * Singaporean naturally types.
  *
- * @param {{value?: unknown, results?: Array<{place?: Place | null}> | null,
+ * @param {{value?: unknown, results?: Array<{place?: Place | null, link?: unknown}> | null,
  *   status?: 'idle' | 'searching' | 'ok' | 'offline'}} input
  * @returns {{state: 'idle' | 'short' | 'searching' | 'results' | 'empty' | 'offline',
- *   query: string, shouldSearch: boolean, rows: Array<{place: Place}>,
+ *   query: string, shouldSearch: boolean,
+ *   rows: Array<{place?: Place | null, link?: unknown}>,
  *   heading: string, note: string, busy: boolean, expanded: boolean,
  *   showClear: boolean}}
  */
@@ -1112,7 +1235,9 @@ export function finderState({ value, results, status }) {
   const query = postalMatch ? postalMatch[1] : typed;
 
   const resultRows = (Array.isArray(results) ? results : []).filter(
-    (row) => row?.place && isUsableCoord(row.place.lat, row.place.lon),
+    (row) =>
+      (row?.place && isUsableCoord(row.place.lat, row.place.lon)) ||
+      (row?.link && linkRow(row.link)),
   );
 
   const base = { query, shouldSearch: query.length >= 2, showClear: typed.length > 0 };
@@ -1142,7 +1267,7 @@ export function finderState({ value, results, status }) {
  *
  * @param {{query: string, shouldSearch: boolean, showClear: boolean}} base
  * @param {string} state
- * @param {Array<{place: Place}>} rows
+ * @param {Array<{place?: Place | null, link?: unknown}>} rows
  * @param {string} heading
  * @param {string} note
  * @param {boolean} [busy]
@@ -1163,6 +1288,113 @@ function panel(base, state, rows, heading, note, busy) {
 
 /** How close the next bus has to be before its mark is drawn on its way here. */
 const INCOMING_MINS = 3;
+
+// --- arrival times ---
+
+/** A bus this long past its time is no longer shown. */
+export const OVERDUE_MS = 120_000;
+
+/** Times older than this get the notice. */
+export const OLD_TIMES_MS = 50_000;
+
+/** How long the notice waits for a refresh the page has just asked for. */
+export const HOLD_MS = 4_000;
+
+/** A card whose times are older than this is refreshed when it scrolls into view. */
+export const REFRESH_ON_VIEW_MS = 30_000;
+
+/** The legend for the `*` that marks a bus with no live tracking. */
+export const SCHEDULED_KEY = '* From the timetable, not tracked live';
+
+/**
+ * Buses with a readable time no more than OVERDUE_MS past, in the order given.
+ * Anything that is not a list of buses, and every bus whose time cannot be
+ * read, is left out rather than drawn as a time the page cannot stand behind.
+ *
+ * @param {unknown} buses
+ * @param {number} now epoch milliseconds
+ * @returns {object[]}
+ */
+export function upcomingBuses(buses, now) {
+  if (!Array.isArray(buses)) return [];
+  return buses.filter((bus) => {
+    if (!bus || !bus.estimatedArrival) return false;
+    const at = new Date(bus.estimatedArrival).getTime();
+    return Number.isFinite(at) && at >= now - OVERDUE_MS;
+  });
+}
+
+/**
+ * When the times were received, from how old the server said they were.
+ *
+ * @param {unknown} ageMs
+ * @param {number} receivedAt epoch milliseconds
+ * @returns {number | null}
+ */
+export function asOfFrom(ageMs, receivedAt) {
+  if (!Number.isFinite(ageMs)) return null;
+  return receivedAt - ageMs;
+}
+
+/**
+ * The old-times notice, or '' while the times are fresh, absent, or a refresh
+ * the page has just asked for is still on its way.
+ *
+ * @param {{asOf: number | null, now: number, heldUntil?: number}} input
+ * @returns {string}
+ */
+export function timesNotice({ asOf, now, heldUntil }) {
+  if (asOf == null) return '';
+  if (heldUntil != null && now < heldUntil) return '';
+  if (now - asOf <= OLD_TIMES_MS) return '';
+  const n = Math.max(1, Math.round((now - asOf) / 60_000));
+  return `Times are ${n} min old. Trying again.`;
+}
+
+/**
+ * Whether any service has an untracked bus among the first three it would draw.
+ *
+ * @param {Array<{buses: object[]}> | null} services
+ * @param {number} now epoch milliseconds
+ * @returns {boolean}
+ */
+export function hasScheduled(services, now) {
+  if (!Array.isArray(services)) return false;
+  return services.some((service) =>
+    upcomingBuses(service?.buses, now)
+      .slice(0, 3)
+      .some((bus) => !bus.monitored),
+  );
+}
+
+/**
+ * Minutes on foot as the cards print them: ~80 m/min, floored at one minute.
+ * 0 for a non-number and beyond 5 km, where no walk is worth judging a bus
+ * against.
+ *
+ * @param {unknown} metres
+ * @returns {number}
+ */
+export function walkMinutes(metres) {
+  if (typeof metres !== 'number' || metres > 5000) return 0;
+  return Math.max(1, Math.round(metres / 80));
+}
+
+/**
+ * The walk to judge a bus against, or 0 for "do not judge": the `Here` card
+ * standing at the stop, and any card without an origin, have no walk to lose.
+ *
+ * @param {{distanceM?: unknown} | null | undefined} stop
+ * @param {object | null} origin
+ * @returns {number}
+ */
+export function walkFor(stop, origin) {
+  if (!origin) return 0;
+  if (origin.mode === 'gps' && typeof stop?.distanceM === 'number' && stop.distanceM < AT_STOP_M) {
+    return 0;
+  }
+  return walkMinutes(stop?.distanceM);
+}
 
 /**
  * Minutes until an ISO arrival, floored. The board rounds down throughout, so a bus 1:59 out
@@ -1383,4 +1615,153 @@ export function foldRowCopy(count, nearestM, open) {
     label: `${count} pinned stop${count === 1 ? '' : 's'} · ${formatMetres(nearestM)} away`,
     action: open ? 'Hide' : 'Show',
   };
+}
+
+// --- card folding ---------------------------------------------------------
+
+/** A card at or under this many services draws no fold button at all. */
+export const SERVICES_MAX = 8;
+
+/** How many service rows a longer card shows before it is unfolded. */
+export const SERVICES_SHOWN = 6;
+
+/**
+ * Which service rows a card draws, and the button's label.
+ *
+ * Up to `SERVICES_MAX` services are always all shown and draw no button; longer
+ * cards show `SERVICES_SHOWN` rows closed, with the rest numbered on the button,
+ * and all of them open. `label` is `''` when nothing is folded and no button is
+ * drawn, so the caller tests one empty string rather than a second count.
+ *
+ * @param {object[]} services
+ * @param {boolean} open whether the rider has unfolded this card
+ * @returns {{shown: object[], hidden: string[], label: string}}
+ */
+export function serviceFold(services, open) {
+  const list = Array.isArray(services) ? services : [];
+  if (list.length <= SERVICES_MAX) return { shown: list, hidden: [], label: '' };
+  if (open) return { shown: list, hidden: [], label: 'Show fewer buses' };
+
+  return {
+    shown: list.slice(0, SERVICES_SHOWN),
+    hidden: list.slice(SERVICES_SHOWN).map((service) => service?.serviceNo),
+    label: `Show all ${list.length} buses`,
+  };
+}
+
+// --- return position ------------------------------------------------------
+
+/** Where a card was left before a link took the rider away, in `sessionStorage`. */
+export const RETURN_KEY = 'bus-board.return.v1';
+
+/**
+ * The board card to return to after a stop or bus page, or null.
+ *
+ * The record is only trusted when it parses, names a 5-digit stop, carries a
+ * finite viewport top, is no more than 30 minutes old, and was reached either
+ * by a back/forward navigation or from a page on this site. `open` keeps only
+ * 5-digit codes so a hand-edited record cannot seed the fold with junk.
+ *
+ * @param {{raw: string | null, now: number, navigationType: string | undefined,
+ *   referrer: string, siteOrigin: string}} input
+ * @returns {{code: string, top: number, open: string[], pinsOpen: boolean} | null}
+ */
+export function returnTarget({ raw, now, navigationType, referrer, siteOrigin }) {
+  try {
+    const record = JSON.parse(raw ?? 'null');
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+    if (typeof record.code !== 'string' || !/^\d{5}$/.test(record.code)) return null;
+    if (!Number.isFinite(record.top)) return null;
+    if (!Number.isFinite(record.at)) return null;
+    const age = now - record.at;
+    if (!(age >= 0 && age <= 1_800_000)) return null;
+    if (navigationType !== 'back_forward' && !sameSitePage(referrer, siteOrigin)) return null;
+
+    return {
+      code: record.code,
+      top: record.top,
+      open: Array.isArray(record.open)
+        ? record.open.filter((code) => typeof code === 'string' && /^\d{5}$/.test(code))
+        : [],
+      pinsOpen: record.pinsOpen === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `referrer` is an absolute URL on this site. A malformed referrer is
+ * simply not on it, never an error.
+ *
+ * @param {string} referrer
+ * @param {string} siteOrigin
+ * @returns {boolean}
+ */
+function sameSitePage(referrer, siteOrigin) {
+  try {
+    return new URL(referrer).origin === new URL(siteOrigin).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The top link's text and destination: names the ezbus page the rider came
+ * from, or invites a first-time visitor to the board. A referrer from another
+ * site, a malformed one, an unknown path, this page itself or no referrer at
+ * all gives the default, which promises only what the link can do without a
+ * history to go back through.
+ *
+ * @param {{referrer: string, siteOrigin: string, path: string}} input
+ * @returns {{label: string, href: string, back: boolean}}
+ */
+export function backLink({ referrer, siteOrigin, path }) {
+  const fallback = { label: 'See buses near you', href: '/', back: false };
+  try {
+    const from = new URL(referrer);
+    if (from.origin !== new URL(siteOrigin).origin) return fallback;
+
+    const fromPath = trimSlash(from.pathname);
+    const thisPath = typeof path === 'string' ? trimSlash(path) : '';
+    if (fromPath === thisPath) return fallback;
+
+    if (fromPath === '/') {
+      return { label: '← Back to your stops', href: '/', back: true };
+    }
+    if (fromPath === '/buses') {
+      return { label: '← All bus services', href: '/buses', back: true };
+    }
+    const stop = /^\/stop\/(\d{5})$/.exec(fromPath);
+    if (stop) {
+      return {
+        label: `← Back to stop ${stop[1]}`,
+        href: `${fromPath}${from.search}`,
+        back: true,
+      };
+    }
+    const bus = /^\/bus\/([A-Za-z0-9]{1,5})$/.exec(fromPath);
+    if (bus) {
+      return {
+        label: `← Back to bus ${bus[1]}`,
+        href: `${fromPath}${from.search}`,
+        back: true,
+      };
+    }
+  } catch {
+    // A malformed referrer is simply not a page to go back to.
+  }
+  return fallback;
+}
+
+/**
+ * A path with trailing slashes removed, so `/buses/` reads as `/buses` while
+ * `/` stays itself.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function trimSlash(path) {
+  if (path.length <= 1) return path;
+  return path.replace(/\/+$/, '') || '/';
 }

@@ -1,4 +1,5 @@
-import type { BusStop, NearbyStop, StopService } from './types.js';
+import { fullName } from './full-names.js';
+import type { BusStop, NearbyStop, StopService, StopServiceTowards } from './types.js';
 
 /**
  * The stop page's server-rendered static body — everything stable about a stop
@@ -11,7 +12,7 @@ import type { BusStop, NearbyStop, StopService } from './types.js';
  * out — so the tests can feed fixtures without the server, the same bargain
  * `buildRoutes` strikes in routes.ts.
  *
- * The three *_TARGET constants are the body-region swap anchors, verbatim from
+ * The four *_TARGET constants are the body-region swap anchors, verbatim from
  * public/stop.html — the same exact-string whole-region pattern as the head-tag
  * constants in index.ts: the shell served unreplaced (unknown code, or
  * /stop.html via express.static) is already valid, sensibly generic HTML. Edit
@@ -33,11 +34,22 @@ export const escapeHtml = (value: string): string =>
 export const hasUsableCoord = (stop: Pick<BusStop, 'lat' | 'lon'>): boolean =>
   Number.isFinite(stop.lat) && Number.isFinite(stop.lon) && (stop.lat !== 0 || stop.lon !== 0);
 
+/** The stop page's `<title>` text, also written by stop.js when the server did not inject it. */
+export const stopTitle = (stop: Pick<BusStop, 'code' | 'description' | 'roadName'>): string => {
+  const name = [stop.description, stop.roadName].filter(Boolean).join(', ');
+  return [`bus stop ${stop.code}`, name, 'live timing', 'ezbus'].filter(Boolean).join(' · ');
+};
+
 // --- the swap targets, verbatim from public/stop.html ------------------------
 
 /** The plate's skeleton — today's wait state, kept for unknown codes. */
 export const STOP_PLATE_TARGET =
   '<div id="sp-plate"><div class="card sp-plate skeleton" aria-hidden="true"><div class="card-head"><div class="card-title"><span class="sk sk-code"></span><span class="sk sk-name"></span><span class="sk sk-sub"></span></div></div></div></div>';
+
+/** The arrivals wait state — placeholders only, one row for an unknown code;
+ *  known stops swap it for one row per service. */
+export const STOP_ARRIVALS_TARGET =
+  '<section id="sp-arrivals" aria-label="Next buses at this stop"><noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript><h2 class="rt-sec">Next buses</h2><div class="card skeleton" aria-hidden="true"><div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div></div></section>';
 
 /** Empty in the shell, exactly as the client expects to find it. */
 export const STOP_SCHED_TARGET = '<section id="sp-sched" aria-label="Today at this stop"></section>';
@@ -66,6 +78,46 @@ const daySpan = (service: StopService, day: 'wd' | 'sat' | 'sun'): string => {
   return `${first ?? '–'} – ${last ?? '–'}`;
 };
 
+/** Minutes since midnight, with a time before 04:00 counted as next day so a
+ *  last bus after midnight sorts after one at 23:50. */
+const clockMinutes = (time: string): number => {
+  const total = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  return total < 4 * 60 ? total + 24 * 60 : total;
+};
+
+/** The stop's full name and its first and last bus, as one paragraph. */
+export const buildStopAbout = (stop: BusStop, services: StopService[]): string => {
+  const name = [fullName(stop.description), stop.roadName ? fullName(stop.roadName) : '']
+    .filter(Boolean)
+    .join(', ');
+  const sentences = [`Bus stop ${escapeHtml(stop.code)}: ${escapeHtml(name)}.`];
+  if (services.length === 1) {
+    sentences.push('1 bus service stops here.');
+  } else if (services.length > 1) {
+    sentences.push(`${services.length} bus services stop here.`);
+  }
+  let first: { no: string; time: string; at: number } | null = null;
+  let last: { no: string; time: string; at: number } | null = null;
+  for (const service of services) {
+    const firstTime = fmtHHMM(service.firstBus.wd);
+    if (firstTime !== null) {
+      const at = clockMinutes(firstTime);
+      if (!first || at < first.at) first = { no: service.serviceNo, time: firstTime, at };
+    }
+    const lastTime = fmtHHMM(service.lastBus.wd);
+    if (lastTime !== null) {
+      const at = clockMinutes(lastTime);
+      if (!last || at > last.at) last = { no: service.serviceNo, time: lastTime, at };
+    }
+  }
+  if (first && last) {
+    sentences.push(
+      `On weekdays the first bus is ${escapeHtml(first.no)} at ${first.time} and the last is ${escapeHtml(last.no)} at ${last.time}.`,
+    );
+  }
+  return `<p class="sp-about">${sentences.join(' ')}</p>`;
+};
+
 // --- the plate ----------------------------------------------------------------
 
 /**
@@ -89,20 +141,48 @@ export const buildStopPlate = (
   const name = escapeHtml(stop.description);
   const road = escapeHtml(stop.roadName);
   const flip = opposite
-    ? `<a class="sp-act" href="/stop/${escapeHtml(opposite.code)}">⇄ Opposite · ${escapeHtml(opposite.description)}</a>`
+    ? `<a class="sp-act" href="/stop/${escapeHtml(opposite.code)}"><span class="ic ic-swap" aria-hidden="true"></span> Opposite · ${escapeHtml(opposite.description)}</a>`
     : '';
   return (
-    `<div id="sp-plate"><div class="card sp-plate">` +
+    `<div id="sp-plate" data-ssr="1"><div class="card sp-plate">` +
     `<div class="card-head">` +
     `<h1 class="card-title">` +
     `<span class="meta-code" aria-hidden="true">${code}</span>` +
     `<span class="card-name">${name}<span class="visually-hidden"> (${code})${stop.roadName ? ', ' : ''}</span></span>` +
     `<span class="card-sub">${stop.roadName ? `<span class="meta-where">${road}</span>` : ''}</span>` +
     `</h1>` +
-    `<button class="pin" type="button" data-act="pin" aria-pressed="false" aria-label="Pin ${name}" title="Keep this stop at the top">☆</button>` +
+    `<button class="pin" type="button" data-act="pin" aria-pressed="false" aria-label="Pin ${name}" title="Keep this stop at the top"><span class="ic ic-star-line" aria-hidden="true"></span></button>` +
     `</div>` +
     `<div class="sp-acts"><button type="button" class="sp-act" data-act="share">Share</button>${flip}</div>` +
     `</div></div>`
+  );
+};
+
+// --- the arrivals placeholders --------------------------------------------------
+
+/**
+ * The arrivals section's loading state: one skeleton row per service calling
+ * at this stop, so the section already stands at the height of the timings
+ * that replace it. A stop with no services gets a sentence instead, holding
+ * room for the answer to come.
+ *
+ * @param count The number of services calling at this stop.
+ * @returns The arrivals section HTML with placeholder rows.
+ */
+export const buildStopArrivals = (count: number): string => {
+  const card =
+    count === 0
+      ? '<div class="card"><p class="card-msg">Checking for buses…</p></div>'
+      : '<div class="card skeleton" aria-hidden="true">' +
+        '<div class="services-head"><span>Bus</span><span>Next</span><span>Then</span><span>After</span></div>' +
+        '<div class="sk-row"><span class="sk sk-no"></span><span class="sk sk-eta"></span></div>'.repeat(count) +
+        '</div>';
+  return (
+    '<section id="sp-arrivals" aria-label="Next buses at this stop">' +
+    '<noscript><p class="card-msg">Live arrival times need JavaScript. The first &amp; last bus table below works without it.</p></noscript>' +
+    '<h2 class="rt-sec">Next buses</h2>' +
+    card +
+    '</section>'
   );
 };
 
@@ -116,13 +196,16 @@ export const buildStopPlate = (
  * soon as /api/stop lands; with no services (or a cold route index) the
  * section stays as empty as the shell's.
  */
-export const buildStopSched = (services: StopService[]): string => {
+export const buildStopSched = (services: StopServiceTowards[]): string => {
   if (services.length === 0) return STOP_SCHED_TARGET;
   const rows = services
     .map((service) => {
       const no = escapeHtml(service.serviceNo);
+      const to = service.towards === null ? '' : escapeHtml(service.towards);
       return (
         `<tr><th scope="row"><a class="service-no" href="/bus/${no}">${no}</a></th>` +
+        `<td class="sp-to" colspan="3">${to}</td></tr>` +
+        `<tr class="sp-times"><td></td>` +
         `<td>${daySpan(service, 'wd')}</td>` +
         `<td>${daySpan(service, 'sat')}</td>` +
         `<td>${daySpan(service, 'sun')}</td></tr>`
@@ -131,7 +214,7 @@ export const buildStopSched = (services: StopService[]): string => {
     .join('');
   return (
     `<section id="sp-sched" aria-label="Today at this stop">` +
-    `<p class="rt-sec">First &amp; last bus</p>` +
+    `<h2 class="rt-sec">First &amp; last bus</h2>` +
     `<div class="card"><table class="sp-week">` +
     `<caption class="visually-hidden">First and last bus at this stop, by day of week</caption>` +
     `<thead><tr><th scope="col">Bus</th><th scope="col">Weekdays</th><th scope="col">Saturday</th><th scope="col">Sunday</th></tr></thead>` +
@@ -162,7 +245,7 @@ export const buildStopNearby = (nearby: NearbyStop[]): string => {
     .join('');
   return (
     `<section id="sp-nearby" aria-label="Nearby stops">` +
-    `<p class="rt-sec">Nearby stops</p>` +
+    `<h2 class="rt-sec">Nearby stops</h2>` +
     `<div class="card"><ul class="sp-nearby">${rows}</ul></div>` +
     `</section>`
   );

@@ -350,15 +350,34 @@ describe('decideBoot', () => {
     assert.deepEqual(decision.origin, { mode: 'gps', at: NOW });
   });
 
-  it('grandfathers a user who holds pins but no fix', () => {
+  it('shows pins without asking for a location', () => {
     const decision = origin.decideBoot({
       originRaw: null,
       locRaw: null,
       pinCount: 1,
       now: NOW,
     });
+    assert.deepEqual(decision, { journey: 'pins', origin: null, persist: false });
+
+    const withGps = origin.decideBoot({
+      originRaw: JSON.stringify(GPS_RECORD),
+      locRaw: null,
+      pinCount: 1,
+      now: NOW,
+    });
+    assert.deepEqual(withGps, { journey: 'pins', origin: null, persist: false });
+  });
+
+  it('still uses a fix when there is one', () => {
+    const decision = origin.decideBoot({
+      originRaw: JSON.stringify(GPS_RECORD),
+      locRaw: '{"lat":1.3005,"lon":103.8384,"at":1750000000000}',
+      pinCount: 1,
+      now: NOW,
+    });
     assert.equal(decision.journey, 'gps');
-    assert.equal(decision.persist, true);
+    assert.equal(decision.persist, false);
+    assert.equal(decision.origin.mode, 'gps');
   });
 
   // readPins() returns [] for both "no key" and "[]", so the count is the only
@@ -535,38 +554,38 @@ describe('shouldRelocateOnFocus', () => {
 
 describe('taglineFor', () => {
   it('says nearest you in gps mode', () => {
-    assert.equal(origin.taglineFor(GPS_RECORD), 'Stops nearest you · live bus timing from LTA');
+    assert.equal(origin.taglineFor(GPS_RECORD), 'live at stops near you');
   });
 
   // Behind the intro and on the dismissal gate there is no board on screen, so
-  // "stops nearest you" would describe something absent in a mode nothing has been
+  // "stops near you" would describe something absent in a mode nothing has been
   // granted for — the claim `chipState` already refuses to make for the same state.
   it('claims no mode before a door is taken', () => {
-    assert.equal(origin.taglineFor(null), 'Any stop in Singapore · live bus timing from LTA');
-    assert.equal(origin.taglineFor(null).includes('nearest you'), false);
+    assert.equal(origin.taglineFor(null), 'live at every stop');
+    assert.equal(origin.taglineFor(null).includes('near you'), false);
   });
 
-  // The long name, not the short label: the tagline has a line to itself, which
-  // is the whole reason `Place` carries two strings.
+  // The long name, not the short label: the tagline has room to say where the
+  // board actually is, which is the whole reason `Place` carries two strings.
   it('names the address in place mode', () => {
-    assert.equal(
-      origin.taglineFor(PLACE_RECORD),
-      'Stops near 155 Lorong 1 Toa Payoh · live bus timing from LTA',
-    );
+    assert.equal(origin.taglineFor(PLACE_RECORD), 'live at stops near 155 Lorong 1 Toa Payoh');
   });
 
   // Both clauses, always. The demo notice used to overwrite this sentence and
   // latch, so the origin clause never came back for the rest of the session; now
   // the two are composed and the contradiction is impossible to construct.
   it('keeps the origin clause in mock mode', () => {
-    assert.equal(origin.taglineFor(GPS_RECORD, true), 'Stops nearest you · demo timings, not live');
+    assert.equal(
+      origin.taglineFor(GPS_RECORD, true),
+      'demo timings, not live, at stops near you',
+    );
     assert.equal(
       origin.taglineFor(PLACE_RECORD, true),
-      'Stops near 155 Lorong 1 Toa Payoh · demo timings, not live',
+      'demo timings, not live, at stops near 155 Lorong 1 Toa Payoh',
     );
     assert.equal(
       origin.taglineFor(null, true),
-      'Any stop in Singapore · demo timings, not live',
+      'demo timings, not live, at every stop',
     );
   });
 
@@ -575,7 +594,7 @@ describe('taglineFor', () => {
   it('reads an absent mock flag as live', () => {
     for (const record of [GPS_RECORD, PLACE_RECORD, null]) {
       assert.equal(origin.taglineFor(record), origin.taglineFor(record, false));
-      assert.match(origin.taglineFor(record), /live bus timing from LTA$/);
+      assert.match(origin.taglineFor(record), /^live at /);
     }
   });
 
@@ -1038,7 +1057,7 @@ describe('commitDecision', () => {
       action: 'note',
       message: panel.note,
     });
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
   });
 });
 
@@ -1145,7 +1164,7 @@ describe('placeFromRow', () => {
     });
     assert.equal(postalOnly.label, 'S310155');
     // No street to describe, so the name is the label rather than an empty
-    // tagline reading "Stops near , live from LTA".
+    // tagline reading "live at stops near ,".
     assert.equal(postalOnly.name, 'S310155');
   });
 
@@ -1406,7 +1425,7 @@ describe('finderState', () => {
     assert.equal(panel.state, 'short');
     assert.deepEqual(panel.rows, []);
     assert.equal(panel.heading, '');
-    assert.equal(panel.note, 'Keep typing — 2 letters, or a 6-digit postal code.');
+    assert.equal(panel.note, 'Keep typing — 2 letters, a 6-digit postal code, or "bus 8".');
     assert.equal(panel.busy, false);
     assert.equal(panel.expanded, false);
     assert.equal(panel.showClear, true);
@@ -1456,7 +1475,7 @@ describe('finderState', () => {
     assert.equal(panel.state, 'empty');
     assert.equal(panel.rows.length, 0);
     assert.equal(panel.heading, '');
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
     assert.equal(panel.busy, false);
     assert.equal(panel.expanded, false);
   });
@@ -1570,7 +1589,7 @@ describe('finderState', () => {
       status: 'ok',
       recents: [],
     });
-    assert.equal(panel.note, 'No address matched.');
+    assert.equal(panel.note, 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).');
   });
 });
 
@@ -2188,5 +2207,463 @@ describe('foldRowCopy', () => {
 
   it('reads an absent open flag as the closed row', () => {
     assert.equal(origin.foldRowCopy(2, 950).action, 'Show');
+  });
+});
+
+describe('upcomingBuses', () => {
+  it('drops a bus more than two minutes past its time', () => {
+    const now = 1_000_000;
+    const bus = (offsetS: number, id: string) => ({
+      id,
+      estimatedArrival: new Date(now + offsetS * 1000).toISOString(),
+    });
+    const kept = origin.upcomingBuses(
+      [bus(-121, 'gone'), bus(-120, 'edge'), bus(60, 'soon')],
+      now,
+    );
+    assert.deepEqual(
+      kept.map((b: { id: string }) => b.id),
+      ['edge', 'soon'],
+    );
+    assert.deepEqual(origin.upcomingBuses([{ estimatedArrival: 'not a date' }], now), []);
+    assert.deepEqual(origin.upcomingBuses(null, now), []);
+  });
+});
+
+describe('timesNotice', () => {
+  it('says nothing while times are fresh', () => {
+    assert.equal(origin.timesNotice({ asOf: 100_000, now: 100_000 }), '');
+    assert.equal(origin.timesNotice({ asOf: 100_000, now: 150_000 }), '');
+    assert.equal(origin.timesNotice({ asOf: null, now: 100_000 }), '');
+  });
+
+  it('says how old the times are', () => {
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 150_001 }),
+      'Times are 1 min old. Trying again.',
+    );
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000 }),
+      'Times are 10 min old. Trying again.',
+    );
+  });
+
+  it('waits while a refresh is on its way', () => {
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000, heldUntil: 700_001 }),
+      '',
+    );
+    assert.equal(
+      origin.timesNotice({ asOf: 100_000, now: 700_000, heldUntil: 700_000 }),
+      'Times are 10 min old. Trying again.',
+    );
+  });
+});
+
+describe('asOfFrom', () => {
+  it('dates times from their age', () => {
+    assert.equal(origin.asOfFrom(5000, 100_000), 95_000);
+    assert.equal(origin.asOfFrom(null, 100_000), null);
+    assert.equal(origin.asOfFrom('5000', 100_000), null);
+    assert.equal(origin.asOfFrom(undefined, 100_000), null);
+  });
+});
+
+describe('hasScheduled', () => {
+  const now = 1_000_000;
+  const bus = (offsetS: number, monitored: boolean) => ({
+    estimatedArrival: new Date(now + offsetS * 1000).toISOString(),
+    monitored,
+  });
+
+  it('finds an untracked bus among those shown', () => {
+    assert.equal(origin.hasScheduled([{ buses: [bus(60, true), bus(120, false)] }], now), true);
+    assert.equal(
+      origin.hasScheduled(
+        [{ buses: [bus(-180, false), bus(60, true), bus(120, true), bus(180, true)] }],
+        now,
+      ),
+      false,
+    );
+    assert.equal(
+      origin.hasScheduled(
+        [{ buses: [bus(60, true), bus(120, true), bus(180, true), bus(240, false)] }],
+        now,
+      ),
+      false,
+    );
+    assert.equal(origin.hasScheduled(null, now), false);
+  });
+});
+
+describe('walking time', () => {
+  it('gives no walking time beyond five kilometres', () => {
+    assert.equal(origin.formatDistance(5000), '5.0 km · 63 min walk');
+    assert.equal(origin.formatDistance(5001), '5.0 km');
+  });
+
+  it('judges no walk at the stop you are standing at', () => {
+    assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'gps' }), 0);
+    assert.equal(origin.walkFor({ distanceM: 20 }, { mode: 'place' }), 1);
+    assert.equal(origin.walkFor({ distanceM: 20 }, null), 0);
+  });
+});
+
+describe('pinsGate', () => {
+  it('invites the rider to add the stops around them', () => {
+    const full = origin.pinsGate('full', 2);
+    assert.equal(
+      full.message,
+      'These are your pinned stops. To see the stops around you too, use your location or enter an address.',
+    );
+    assert.deepEqual(full.primary, { label: 'Use my current location', door: 'gps' });
+    assert.deepEqual(full.secondary, { label: origin.ADDRESS_DOOR_LABEL, door: 'code' });
+
+    for (const variant of ['insecure', 'unsupported']) {
+      const copy = origin.pinsGate(variant, 2);
+      assert.equal(
+        copy.message,
+        'These are your pinned stops. To see the stops around a place too, enter an address.',
+      );
+      assert.deepEqual(copy.primary, { label: origin.ADDRESS_DOOR_LABEL, door: 'code' });
+      assert.equal(copy.secondary, null);
+    }
+
+    for (const variant of ['full', 'insecure', 'unsupported']) {
+      assert.deepEqual(origin.pinsGate(variant, 0), origin.dismissGate(variant));
+    }
+  });
+});
+
+describe('withinReach', () => {
+  it('drops stops out of reach', () => {
+    const pin = { code: '43179', pinned: true, distanceM: 200 };
+    const atEdge = { code: '20021', pinned: false, distanceM: 5000 };
+    const beyond = { code: '20022', pinned: false, distanceM: 5001 };
+    const far = { code: '20023', pinned: false, distanceM: 9000 };
+
+    const dropped = origin.withinReach({
+      stops: [pin, beyond, far],
+      located: true,
+      mock: false,
+    });
+    assert.deepEqual(dropped.stops, [pin]);
+    assert.equal(dropped.outOfReach, true);
+
+    const edge = origin.withinReach({
+      stops: [pin, atEdge],
+      located: true,
+      mock: false,
+    });
+    assert.deepEqual(edge.stops, [pin, atEdge]);
+    assert.equal(edge.outOfReach, false);
+
+    const unlocated = origin.withinReach({ stops: [pin, beyond], located: false, mock: false });
+    assert.deepEqual(unlocated.stops, [pin, beyond]);
+    assert.equal(unlocated.outOfReach, false);
+
+    const mock = origin.withinReach({ stops: [pin, beyond], located: true, mock: true });
+    assert.deepEqual(mock.stops, [pin, beyond]);
+    assert.equal(mock.outOfReach, false);
+
+    const unknown = origin.withinReach({
+      stops: [pin, { code: '20024', pinned: false, distanceM: null }],
+      located: true,
+      mock: false,
+    });
+    assert.equal(unknown.stops.length, 2);
+    assert.equal(unknown.outOfReach, false);
+  });
+});
+
+describe('outOfReachMessage', () => {
+  it('says what the board covers', () => {
+    assert.equal(
+      origin.outOfReachMessage(null),
+      'No bus stops within 5 km of you. ezbus covers Singapore only.',
+    );
+    assert.equal(
+      origin.outOfReachMessage({ ...PLACE_RECORD, label: 'Blk 1' }),
+      'No bus stops within 5 km of Blk 1. ezbus covers Singapore only.',
+    );
+    assert.equal(
+      origin.outOfReachMessage(GPS_RECORD),
+      'No bus stops within 5 km of you. ezbus covers Singapore only.',
+    );
+  });
+});
+
+describe('serviceFold', () => {
+  const services = Array.from({ length: 24 }, (_, index) => ({
+    serviceNo: String(100 + index),
+  }));
+
+  it('shows six of a long stop and lists the rest', () => {
+    assert.equal(origin.SERVICES_SHOWN, 6);
+    assert.equal(origin.SERVICES_MAX, 8);
+
+    const closed = origin.serviceFold(services, false);
+    assert.deepEqual(closed.shown, services.slice(0, 6));
+    assert.equal(closed.shown.length, 6);
+    assert.deepEqual(
+      closed.hidden,
+      services.slice(6).map((service) => service.serviceNo),
+    );
+    assert.equal(closed.hidden.length, 18);
+    assert.equal(closed.label, 'Show all 24 buses');
+
+    const open = origin.serviceFold(services, true);
+    assert.deepEqual(open.shown, services);
+    assert.equal(open.shown.length, 24);
+    assert.deepEqual(open.hidden, []);
+    assert.equal(open.label, 'Show fewer buses');
+  });
+
+  it('leaves eight services alone', () => {
+    const eight = services.slice(0, 8);
+
+    for (const open of [false, true]) {
+      const result = origin.serviceFold(eight, open);
+      assert.deepEqual(result.shown, eight);
+      assert.deepEqual(result.hidden, []);
+      assert.equal(result.label, '');
+    }
+  });
+});
+
+describe('returnTarget', () => {
+  const at = 1_700_000_000_000;
+  const rawRecord = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+      at,
+      ...overrides,
+    });
+  const base = {
+    now: at + 60_000,
+    navigationType: 'back_forward',
+    referrer: '',
+    siteOrigin: 'https://ezbus.sg',
+  };
+
+  it('returns to the card after going back', () => {
+    assert.equal(origin.RETURN_KEY, 'bus-board.return.v1');
+    assert.deepEqual(origin.returnTarget({ ...base, raw: rawRecord() }), {
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+    });
+
+    const fromStop = origin.returnTarget({
+      raw: rawRecord({ open: ['52021', 'bad', '4317', '43179', 61] }),
+      now: at + 60_000,
+      navigationType: 'navigate',
+      referrer: 'https://ezbus.sg/stop/52021',
+      siteOrigin: 'https://ezbus.sg',
+    });
+    assert.deepEqual(fromStop, {
+      code: '52021',
+      top: 128.5,
+      open: ['52021', '43179'],
+      pinsOpen: true,
+    });
+  });
+
+  it('forgets an old, broken or unrelated place', () => {
+    assert.equal(
+      origin.returnTarget({ ...base, now: at + 31 * 60_000, raw: rawRecord() }),
+      null,
+      'a record older than 30 minutes must be dropped',
+    );
+    assert.equal(
+      origin.returnTarget({ ...base, raw: '{not json' }),
+      null,
+      'a malformed record must be dropped',
+    );
+    assert.equal(
+      origin.returnTarget({ ...base, raw: rawRecord({ code: '4317' }) }),
+      null,
+      'a 4-digit code is not a stop this app wrote',
+    );
+    assert.equal(
+      origin.returnTarget({
+        raw: rawRecord(),
+        now: at + 60_000,
+        navigationType: 'navigate',
+        referrer: '',
+        siteOrigin: 'https://ezbus.sg',
+      }),
+      null,
+      'a fresh visit with no referrer is not a return',
+    );
+    assert.equal(
+      origin.returnTarget({
+        raw: rawRecord(),
+        now: at + 60_000,
+        navigationType: 'navigate',
+        referrer: 'https://elsewhere.example/stop/52021',
+        siteOrigin: 'https://ezbus.sg',
+      }),
+      null,
+      'a page on another site is not a return',
+    );
+  });
+});
+
+describe('backLink', () => {
+  const input = (referrer: string, path = '/stop/10001') => ({
+    referrer,
+    siteOrigin: 'https://ezbus.sg',
+    path,
+  });
+
+  it('names the page the rider came from', () => {
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/')), {
+      label: '← Back to your stops',
+      href: '/',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/52021')), {
+      label: '← Back to stop 52021',
+      href: '/stop/52021',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/bus/157?stop=52021')), {
+      label: '← Back to bus 157',
+      href: '/bus/157?stop=52021',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/buses')), {
+      label: '← All bus services',
+      href: '/buses',
+      back: true,
+    });
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/52021/')), {
+      label: '← Back to stop 52021',
+      href: '/stop/52021',
+      back: true,
+    });
+  });
+
+  it('says what the link opens for a first visit', () => {
+    const fallback = { label: 'See buses near you', href: '/', back: false };
+    assert.deepEqual(origin.backLink(input('')), fallback);
+    assert.deepEqual(origin.backLink(input('https://www.google.com/')), fallback);
+    assert.deepEqual(origin.backLink(input('not a url')), fallback);
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/10001')), fallback);
+  });
+
+  it('does not trust odd paths', () => {
+    const fallback = { label: 'See buses near you', href: '/', back: false };
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/stop/123')), fallback);
+    assert.deepEqual(origin.backLink(input('https://ezbus.sg/bus/1234567')), fallback);
+  });
+});
+
+describe('finder links', () => {
+  const BUS_LINK = { kind: 'bus', serviceNo: '157', summary: 'A → B' };
+  const STOP_LINK = {
+    kind: 'stop',
+    code: '52008',
+    description: 'Toa Payoh Int',
+    roadName: 'Lor 6 Toa Payoh',
+  };
+  const NO_MATCH = 'No match. Try a postal code (310145), a road (Toa Payoh) or a bus (157).';
+
+  it('words a bus and a stop link', () => {
+    assert.deepEqual(origin.linkRow(BUS_LINK), {
+      href: '/bus/157',
+      primary: 'Bus 157',
+      secondary: 'A → B',
+    });
+    assert.deepEqual(origin.linkRow(STOP_LINK), {
+      href: '/stop/52008',
+      primary: 'Toa Payoh Int',
+      secondary: 'Stop 52008 · Lor 6 Toa Payoh',
+    });
+    assert.equal(origin.linkRow({ kind: 'bus' }), null);
+  });
+
+  it('keeps links in the list', () => {
+    const link = { link: BUS_LINK };
+    const place = { place: PLACE_A };
+    const panel = origin.finderState({
+      value: '157',
+      results: [link, { link: { kind: 'bus' } }, place],
+      status: 'ok',
+    });
+    assert.equal(panel.rows.length, 2);
+    assert.deepEqual(panel.rows, [link, place]);
+  });
+
+  it('Enter opens the bus that was typed', () => {
+    assert.deepEqual(
+      origin.commitDecision({
+        value: '157',
+        rows: [{ link: BUS_LINK }, { place: PLACE_A }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 0 },
+    );
+  });
+
+  it('Enter opens the only stop that matches', () => {
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh int',
+        rows: [{ link: STOP_LINK }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 0 },
+    );
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh int',
+        rows: [{ link: STOP_LINK }, { place: PLACE_A }, { place: PLACE_B }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'wait' },
+    );
+    assert.deepEqual(
+      origin.commitDecision({
+        value: 'toa payoh',
+        rows: [
+          { link: STOP_LINK },
+          { link: { ...STOP_LINK, code: '52009', description: 'Toa Payoh Stn' } },
+        ],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'wait' },
+    );
+  });
+
+  it('digits still mean codes', () => {
+    const stop = { ...PLACE_STOP, code: '52021', label: 'Stop 52021', name: 'Stop 52021' };
+    assert.deepEqual(
+      origin.commitDecision({
+        value: '52021',
+        rows: [{ link: BUS_LINK }, { place: stop }, { link: STOP_LINK }],
+        status: 'ok',
+        activeIndex: -1,
+      }),
+      { action: 'choose', index: 1 },
+    );
+  });
+
+  it('says what to try when nothing matches', () => {
+    const panel = origin.finderState({ value: 'zzzz', results: [], status: 'ok' });
+    assert.equal(panel.note, NO_MATCH);
+    assert.deepEqual(
+      origin.commitDecision({ value: 'zzzz', rows: [], status: 'ok', activeIndex: -1 }),
+      { action: 'note', message: NO_MATCH },
+    );
   });
 });

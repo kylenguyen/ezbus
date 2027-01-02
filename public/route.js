@@ -16,12 +16,21 @@
 //                         stop.js write: pin here is pin on the board
 
 import {
+  asOfFrom,
+  backLink,
   formatMetres,
+  hasScheduled,
+  HOLD_MS,
   isUsableCoord,
   originCoord,
   readOriginRecord,
+  REFRESH_ON_VIEW_MS,
+  SCHEDULED_KEY,
+  timesNotice,
+  upcomingBuses,
 } from './origin.js';
 import {
+  approachMinutes,
   arrivalsParams,
   BUS_POSITION_LABEL,
   busMarkPlacement,
@@ -38,12 +47,14 @@ import {
   readPinList,
   rememberAnchor,
   resolveAnchor,
+  roadLabels,
   searchStops,
   togglePinList,
   translateAnchor,
   UPSTREAM_WINDOW,
   windowFor,
 } from './route-logic.js';
+import { etaCells, timesOld } from './arrival-cells.js';
 import { VEHICLE, vehicleIcon } from './vehicle-marks.js';
 
 const ANCHOR_KEY = 'bus-route.anchor.v1';
@@ -85,16 +96,16 @@ let hat = 'bare';
 /** The committed anchor: its stop record, how it was chosen, its direction. */
 let anchor = null;
 /**
- * The direction toggle's auto-translated return stop — displayed, never
- * persisted. `anchor` keeps the stop the user actually chose, which is what
- * toggling back restores.
+ * The direction toggle's auto-translated stop — displayed, never persisted.
+ * `anchor` keeps the stop the user actually chose, which is what toggling back
+ * restores.
  */
 let translated = null;
 /** The guard's nearest-stop offer, held while the page asks instead of assuming. */
 let guardSuggestion = null;
 /** Stale-stop notices from the anchor ladder, cleared on the next real anchor. */
 let notices = [];
-/** One transient sentence for a direction toggle that found no return stop. */
+/** One transient sentence for a direction toggle that found no translated stop. */
 let dirNotice = '';
 /** Folds spliced open: startIndex → count. Cleared when the anchor or direction changes. */
 let expanded = new Map();
@@ -105,16 +116,23 @@ let changeDirIndex = 0;
 let arrivalsByCode = new Map();
 /** Whether any arrivals batch has landed for the current window. */
 let arrivalsFresh = false;
+/** When the current window's times were received, from the server's ageMs. */
+let arrivalsAsOf = null;
+/** While a refresh is on its way, the old-times notice is held back until then. */
+let arrivalsHeldUntil = 0;
 
 /**
  * The picker's live line: the first stop of the direction on screen, its last
- * /api/arrivals entry (null on failure), and whether anything has landed for
- * that stop yet. Kept apart from the window's state above — the picker and the
- * anchored window never show at once, but they must not share a batch.
+ * /api/arrivals entry (null on failure), whether anything has landed for
+ * that stop yet, and when its times were received. Kept apart from the window's
+ * state above — the picker and the anchored window never show at once, but they
+ * must not share a batch.
  */
 let nextCode = null;
 let nextEntry = null;
 let nextFresh = false;
+let nextAsOf = null;
+let nextHeldUntil = 0;
 
 /**
  * What the picker list is showing, row for row. Written in the same synchronous
@@ -183,18 +201,6 @@ const escape = (value) =>
     (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch],
   );
 
-const LOAD_LABEL = { SEA: 'Seats', SDA: 'Standing', LSD: 'Crowded' };
-const LOAD_TITLE = {
-  SEA: 'Seats available',
-  SDA: 'Standing room available',
-  LSD: 'Limited standing — crowded',
-};
-
-/** Minutes until an ISO arrival, floored — the board's rule, same clock passed in. */
-function minutesUntil(iso, now) {
-  return Math.floor((new Date(iso).getTime() - now) / 60_000);
-}
-
 /** DataMall's HHMM ("0530") as a clock time ("05:30"); '' for anything else. */
 function clockTime(hhmm) {
   return typeof hhmm === 'string' && /^\d{4}$/.test(hhmm)
@@ -206,7 +212,7 @@ function stamp(when) {
   el.status.textContent = `Updated ${new Date(when).toLocaleTimeString('en-SG', { hour12: false })}`;
 }
 
-/** The stop the window is drawn around: the translated return stop, or the anchor. */
+/** The stop the window is drawn around: the translated stop, or the anchor. */
 function effectiveStop() {
   return translated ? translated.stop : anchor?.stop ?? null;
 }
@@ -220,11 +226,13 @@ function indexOfStop(stops, stop) {
 
 /**
  * Walking distance from the board's saved origin to a stop, or null with no
- * coordinate in hand. Display only — every ≤/> decision against the 2 km guard
- * is route-logic.js's, made inside resolveAnchor and translateAnchor.
+ * coordinate in hand. A fix with no origin record counts as the rider's
+ * position, as on the home page. Display only — every ≤/> decision against the
+ * 2 km guard is route-logic.js's, made inside resolveAnchor and translateAnchor.
  */
 function userDistanceM(stop) {
-  const coord = originCoord(readOriginRecord(readRaw(ORIGIN_KEY)), readFix());
+  const origin = readOriginRecord(readRaw(ORIGIN_KEY)) ?? { mode: 'gps' };
+  const coord = originCoord(origin, readFix());
   if (!coord || !isUsableCoord(coord.lat, coord.lon)) return null;
   if (!stop || !isUsableCoord(stop.lat, stop.lon)) return null;
   return Math.round(haversineM(coord.lat, coord.lon, stop.lat, stop.lon));
@@ -292,6 +300,7 @@ function applyLadder() {
     originRaw: readRaw(ORIGIN_KEY),
     locRaw: readRaw(LOC_KEY),
     directions: route.directions,
+    preferDirection: route.directions[0]?.direction ?? null,
   });
 
   notices = resolved.notices;
@@ -304,7 +313,7 @@ function applyLadder() {
   }
 
   if (resolved.state === 'anchored') {
-    setAnchor(resolved.stop, resolved.source);
+    setAnchor(resolved.stop, resolved.source, resolved.direction);
     return;
   }
   if (resolved.state === 'guard') {
@@ -323,11 +332,14 @@ function applyLadder() {
 
 /**
  * The one place an anchor is committed: URL via replaceState, localStorage via
- * rememberAnchor, window redrawn, arrivals asked for. The translated return
- * stop never comes through here — it is displayed, not committed.
+ * rememberAnchor, window redrawn, arrivals asked for. The translated stop
+ * never comes through here — it is displayed, not committed.
  */
-function setAnchor(stop, source) {
-  const dir = directionFor(route.directions, stop.code);
+function setAnchor(stop, source, direction) {
+  const dir =
+    direction === null || direction === undefined
+      ? directionFor(route.directions, stop.code)
+      : route.directions.find((entry) => entry.direction === direction) ?? null;
   dirIndex = Math.max(0, route.directions.indexOf(dir));
   anchor = { stop, source, dirNumber: dir?.direction ?? null };
   translated = null;
@@ -338,6 +350,8 @@ function setAnchor(stop, source) {
   expanded = new Map();
   arrivalsByCode = new Map();
   arrivalsFresh = false;
+  arrivalsAsOf = null;
+  arrivalsHeldUntil = 0;
 
   const url = new URL(location.href);
   url.searchParams.set('stop', stop.code);
@@ -353,7 +367,7 @@ function setAnchor(stop, source) {
 /** A stop chosen by hand — picker row, search result — clears old notices too. */
 function anchorPicked(stop) {
   notices = [];
-  setAnchor(stop, 'picked');
+  setAnchor(stop, 'picked', route.directions[dirIndex]?.direction ?? null);
 }
 
 // --- arrivals ---------------------------------------------------------------
@@ -382,19 +396,38 @@ async function refreshArrivals() {
   const current = currentWindow();
   if (!current?.win) return;
 
-  const params = arrivalsParams([...current.win.upstreamCodes, current.win.anchorCode]);
+  const codes = [...current.win.upstreamCodes, current.win.anchorCode];
+  const params = arrivalsParams(codes);
   if (!params) return;
 
   try {
     const res = await fetch(`/api/arrivals?${params}`);
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
-    arrivalsByCode = new Map((data.arrivals ?? []).map((entry) => [entry.code, entry]));
+    const entries = data.arrivals ?? [];
+    arrivalsByCode = new Map(entries.map((entry) => [entry.code, entry]));
+    const receivedAt = Date.now();
+    let oldest = null;
+    for (const entry of entries) {
+      if (!codes.includes(entry?.code)) continue;
+      const asOf = asOfFrom(entry?.ageMs, receivedAt);
+      if (asOf !== null && (oldest === null || asOf < oldest)) oldest = asOf;
+    }
+    arrivalsAsOf = oldest;
     arrivalsFresh = true;
     stamp(data.fetchedAt);
-    if (mode === 'anchored') renderBody();
   } catch {
-    // Leave the last good timings on screen; the next tick tries again.
+    if (!arrivalsFresh) {
+      // The first request failed: stop pulsing and say so instead of waiting
+      // forever on bars that will never fill.
+      arrivalsByCode = new Map();
+      arrivalsAsOf = null;
+      arrivalsFresh = true;
+    }
+    // Otherwise leave the last good timings on screen; the next tick tries again.
+  } finally {
+    arrivalsHeldUntil = 0;
+    if (mode === 'anchored') renderBody();
   }
 }
 
@@ -419,6 +452,8 @@ async function refreshNext() {
     nextCode = code;
     nextEntry = null;
     nextFresh = false;
+    nextAsOf = null;
+    nextHeldUntil = 0;
     renderNext();
   }
   const params = arrivalsParams([code]);
@@ -428,7 +463,9 @@ async function refreshNext() {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     if (code !== nextCode) return;
+    const receivedAt = Date.now();
     nextEntry = (data.arrivals ?? []).find((entry) => entry.code === code) ?? null;
+    nextAsOf = nextEntry ? asOfFrom(nextEntry.ageMs, receivedAt) : null;
     nextFresh = true;
     stamp(data.fetchedAt);
   } catch {
@@ -436,15 +473,21 @@ async function refreshNext() {
     // Keep a good answer through one bad refresh; with none, say so.
     if (!nextFresh) {
       nextEntry = null;
+      nextAsOf = null;
       nextFresh = true;
     }
+  } finally {
+    if (code === nextCode) {
+      nextHeldUntil = 0;
+      renderNext();
+    }
   }
-  renderNext();
 }
 
 // --- rendering ----------------------------------------------------------------
 
 function renderAll() {
+  el.body.classList.remove('rt-ended');
   renderHead();
   renderNotices();
   renderBody();
@@ -456,6 +499,9 @@ function renderHead() {
     return;
   }
 
+  const focusedDir = el.head.contains(document.activeElement)
+    ? document.activeElement?.dataset?.dir ?? null
+    : null;
   const dir = route.directions[dirIndex];
   const ends = route.loop
     ? `${escape(dir.origin.description)} — loop service`
@@ -468,7 +514,7 @@ function renderHead() {
     .join(' · ');
 
   const toggle = route.loop
-    ? `<p class="loop-badge">⟲ Loop at ${escape(route.loopDesc ?? dir.destination.description)}</p>`
+    ? `<p class="loop-badge"><span class="ic ic-loop" aria-hidden="true"></span> Loop at ${escape(route.loopDesc ?? dir.destination.description)}</p>`
     : route.directions.length > 1
       ? `<div class="dir-toggle" role="group" aria-label="Direction of travel">${route.directions
           .map(
@@ -492,6 +538,13 @@ function renderHead() {
       </div>
     </div>
     ${toggle}`;
+
+  if (focusedDir !== null) {
+    const again = [...el.head.querySelectorAll('[data-dir]')].find(
+      (button) => button.dataset.dir === focusedDir,
+    );
+    again?.focus({ preventScroll: true });
+  }
 }
 
 function renderNotices() {
@@ -506,13 +559,16 @@ function renderNotices() {
     const change = '<button type="button" class="chip-act" data-act="change">Change ›</button>';
     if (translated) {
       chips.push(
-        `<div class="note-chip">↩ Return stop · ${escape(formatMetres(translated.distanceM))}
-           from ${escape(anchor.stop.description)} ${change}</div>`,
+        `<div class="note-chip">You board at ${escape(translated.stop.description)} · ${escape(
+          formatMetres(translated.distanceM),
+        )} from ${escape(anchor.stop.description)} ${change}</div>`,
       );
     } else if (anchor.source === 'remembered') {
       chips.push(`<div class="note-chip">Your usual stop on this route ${change}</div>`);
     } else if (anchor.source === 'nearest') {
-      chips.push(`<div class="note-chip">📍 Nearest stop on this route to you ${change}</div>`);
+      chips.push(
+        `<div class="note-chip"><span class="ic ic-pin" aria-hidden="true"></span> Nearest stop on this route to you ${change}</div>`,
+      );
     }
   }
 
@@ -546,50 +602,15 @@ function renderBody() {
  * arrival the mark contradicts, while "due" claims only that the timing has
  * passed — true whether the bus is at the stop or still a bend away.
  */
-function etaInline(lead, now) {
+function etaInline(minutes) {
   if (!arrivalsFresh) {
     return '<span class="eta-inline"><span class="sk sk-eta-in skeleton"></span></span>';
   }
-  if (!lead || !lead.estimatedArrival) return '';
-  const mins = minutesUntil(lead.estimatedArrival, now);
-  if (mins <= 0) {
+  if (minutes === null || minutes === undefined) return '';
+  if (minutes <= 0) {
     return '<span class="eta-inline" title="Timing has passed — bus may still be approaching">due</span>';
   }
-  return `<span class="eta-inline">${mins}<span class="eta-unit">min</span></span>`;
-}
-
-/** One arrival cell in the anchor panel — renderEta's markup, minus the vehicle tags. */
-function etaCell(bus, index, now) {
-  const lead = index === 0;
-  const classes = ['eta'];
-  if (lead) classes.push('eta-lead');
-
-  if (!bus || !bus.estimatedArrival) {
-    return `<div class="${classes.join(' ')} eta-empty">
-      <span class="eta-value">–</span>${lead ? '<span class="eta-load"></span>' : ''}
-    </div>`;
-  }
-
-  const mins = minutesUntil(bus.estimatedArrival, now);
-  if (mins <= 1) classes.push('arriving');
-  if (!bus.monitored) classes.push('scheduled');
-
-  const value =
-    mins <= 0
-      ? '<span class="eta-value">Arr</span>'
-      : `<span class="eta-value">${mins}${lead ? '<span class="eta-unit">min</span>' : ''}</span>`;
-
-  const label = lead && bus.load && LOAD_LABEL[bus.load] ? LOAD_LABEL[bus.load] : '';
-  const load = label
-    ? `<span class="eta-load load-${escape(bus.load.toLowerCase())}" title="${escape(
-        LOAD_TITLE[bus.load],
-      )}">${escape(label)}</span>`
-    : lead
-      ? '<span class="eta-load"></span>'
-      : '';
-
-  const title = bus.monitored ? '' : ' title="Scheduled timing — bus not currently tracked"';
-  return `<div class="${classes.join(' ')}"${title}>${value}${load}</div>`;
+  return `<span class="eta-inline">${minutes}<span class="eta-unit">min</span></span>`;
 }
 
 /** The anchor panel's live rows: this service's next three buses, or why not. */
@@ -603,13 +624,16 @@ function panelServices(code, now) {
   if (buses === null) return '<p class="card-msg">Timings unavailable — will retry.</p>';
   if (buses.length === 0) return '<p class="card-msg">No buses at this hour.</p>';
 
+  const schedKey = hasScheduled([{ buses }], now)
+    ? `<p class="sched-key hp-key">${escape(SCHEDULED_KEY)}</p>`
+    : '';
   return `<div class="services-head" aria-hidden="true">
       <span>Bus</span><span>Next</span><span>Then</span><span>After</span>
     </div>
     <ul class="services"><li class="service">
       <div class="service-id"><span class="service-no">${escape(serviceNo)}</span></div>
-      ${etaCell(buses[0], 0, now)}${etaCell(buses[1], 1, now)}${etaCell(buses[2], 2, now)}
-    </li></ul>`;
+      ${etaCells(buses, now)}
+    </li></ul>${schedKey}`;
 }
 
 /**
@@ -663,14 +687,20 @@ function renderWindow() {
 
   // One clock read for the whole spine, like the board's cards.
   const now = Date.now();
+  const notice = timesNotice({
+    asOf: arrivalsAsOf,
+    now,
+    heldUntil: arrivalsHeldUntil,
+  });
   const leads = [...win.upstreamCodes, win.anchorCode].map((code) => {
     const buses = filterServiceEta(arrivalsByCode.get(code), serviceNo);
-    return Array.isArray(buses) ? (buses[0] ?? null) : null;
+    return upcomingBuses(buses, now)[0] ?? null;
   });
+  const minutes = approachMinutes(leads, now);
   // What the timings support, then which row can carry it. Both rules live in
-  // route-logic.js; stale arrivals are the ladder's top rung and belong here,
-  // because nothing on screen is a timing yet.
-  const placement = arrivalsFresh ? busMarkPlacement(leads, now) : null;
+  // route-logic.js; while the notice says the times are old, nothing on screen
+  // is a timing yet, so the mark and the dimming stand down.
+  const placement = arrivalsFresh && !notice ? busMarkPlacement(leads, now) : null;
   const target = markTarget(placement, plan, from, anchorIdx);
 
   // Built once, emitted on exactly one row. `approx` marks the placements that
@@ -728,7 +758,7 @@ function renderWindow() {
     if (index === anchorIdx) classes.push('here');
 
     let right = '';
-    if (inWin && !behindOrAt) right = etaInline(leads[index - from], now);
+    if (inWin && !behindOrAt) right = etaInline(minutes[index - from]);
     else if (!inWin && index !== anchorIdx && index !== 0 && index !== stops.length - 1) {
       right = `<span class="stop-code">${escape(stop.code)}</span>`;
     }
@@ -754,6 +784,14 @@ function renderWindow() {
   };
 
   // The spine splits at the anchor so the here-panel sits between the halves.
+  const belowIndices = plan
+    .filter((row) => row.kind === 'stop' && row.index > anchorIdx)
+    .map((row) => row.index);
+  const belowRoad = new Map();
+  roadLabels(stops, belowIndices).forEach((label, i) => {
+    if (label) belowRoad.set(belowIndices[i], label);
+  });
+
   const above = [];
   const below = [];
   let past = false;
@@ -762,6 +800,10 @@ function renderWindow() {
     // upstream rows are replaced by the honest line about why they are missing.
     if (row.kind === 'stop' && row.index === anchorIdx && anchorIdx === 0) {
       above.push('<li class="depart">Departs terminus</li>');
+    }
+    if (past && row.kind === 'stop') {
+      const label = belowRoad.get(row.index);
+      if (label) below.push(`<li class="road">${escape(label)}</li>`);
     }
     (past ? below : above).push(rowFor(row));
     if (row.kind === 'stop' && row.index === 0 && anchorIdx > 0 && anchorIdx < UPSTREAM_WINDOW) {
@@ -772,7 +814,7 @@ function renderWindow() {
 
   const stop = effectiveStop();
   const distance = userDistanceM(stop);
-  const hpName = `${translated ? 'Nearest return stop' : 'You board here'}${
+  const hpName = `You board here${
     distance === null ? '' : ` · ${escape(formatMetres(distance))}`
   }`;
   const hpSub = [escape(stop.code), stop.roadName ? escape(stop.roadName) : '']
@@ -781,6 +823,7 @@ function renderWindow() {
 
   el.body.innerHTML = `
     <p class="rt-sec">Approaching your stop</p>
+    ${timesOld(notice)}
     <ul class="spine">${above.join('')}</ul>
     <div class="here-panel">
       <div class="hp-head">
@@ -828,7 +871,9 @@ function installHint() {
 function panelActions(stop) {
   const pinned = isPinnedCode(readPinList(readRaw(PINS_KEY)), stop.code);
   const pin = `<button type="button" class="hp-act${pinned ? ' on' : ''}" data-act="pin" aria-pressed="${pinned}">${
-    pinned ? '★ On your board' : '☆ Pin to your board'
+    pinned
+      ? '<span class="ic ic-star" aria-hidden="true"></span> On your board'
+      : '<span class="ic ic-star-line" aria-hidden="true"></span> Pin to your board'
   }</button>`;
   const board = pinned ? '<a class="hp-act" href="/">Open board</a>' : '';
   return `<div class="hp-acts">${pin}${board}<a class="hp-act" href="/stop/${escape(stop.code)}">All buses here ›</a></div>`;
@@ -864,7 +909,7 @@ function renderPicker() {
 
   const locDoor = geolocationSupported
     ? `<button type="button" class="loc-door${locBusy ? ' busy' : ''}" data-act="loc"
-         ${locBusy ? 'disabled' : ''}>📍 ${locBusy ? 'Locating…' : 'Use my location'}</button>
+         ${locBusy ? 'disabled' : ''}><span class="ic ic-pin" aria-hidden="true"></span> <span class="loc-door-label">${locBusy ? 'Locating…' : 'Use my location'}</span></button>
        <p id="door-note" class="door-note" ${locDenied ? '' : 'hidden'}>
          Location unavailable here — search above or tap your stop below instead.</p>`
     : '';
@@ -900,8 +945,14 @@ function renderPicker() {
  */
 function nextLine(now) {
   const origin = route?.directions[dirIndex]?.origin?.description ?? '';
+  const fresh = nextFresh && nextCode === nextStopCode();
+  const notice = timesNotice({
+    asOf: fresh ? nextAsOf : null,
+    now,
+    heldUntil: nextHeldUntil,
+  });
   let times;
-  if (!nextFresh || nextCode !== nextStopCode()) {
+  if (!fresh) {
     times = '<span class="sk sk-eta skeleton" aria-hidden="true"></span>';
   } else {
     const summary = departureSummary(nextEntry, serviceNo, now);
@@ -910,17 +961,20 @@ function nextLine(now) {
         ? '<span class="rt-next-msg">Timings unavailable — will retry</span>'
         : summary.state === 'none'
           ? '<span class="rt-next-msg">No buses at this hour</span>'
-          : summary.minutes
-              .map((mins, index) =>
-                mins <= 0
-                  ? `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">Arr</span>`
-                  : `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">${mins}<span class="eta-unit">min</span></span>`,
-              )
-              .join('');
+          : summary.minutes.length === 0
+            ? '<span class="rt-next-msg">–</span>'
+            : summary.minutes
+                .map((mins, index) =>
+                  mins <= 0
+                    ? `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">Arr</span>`
+                    : `<span class="rt-next-eta${index === 0 ? ' lead' : ''}">${mins}<span class="eta-unit">min</span></span>`,
+                )
+                .join('');
   }
   return `<div class="rt-next" id="rt-next" aria-live="polite">
       <span class="rt-next-label">Next bus ${escape(serviceNo)} from ${escape(origin)}</span>
       <span class="rt-next-times">${times}</span>
+      ${timesOld(notice)}
     </div>`;
 }
 
@@ -954,14 +1008,16 @@ function renderPickerList() {
     list.hidden = false;
     results.hidden = true;
     results.innerHTML = '';
+    const roads = roadLabels(stops, stops.map((_, index) => index));
     list.innerHTML = stops
       .map((stop, index) => {
+        const road = roads[index] ? `<li class="road">${escape(roads[index])}</li>` : '';
         if (index === currentIdx) {
-          return `<li class="here pick" data-pick="${index}"><a class="pick-link" href="${pickHref(stop)}" rel="nofollow">
+          return `${road}<li class="here pick" data-pick="${index}"><a class="pick-link" href="${pickHref(stop)}" rel="nofollow">
             <span class="cur-tag">current</span><strong>${escape(stop.description)}</strong></a></li>`;
         }
         const term = index === 0 || index === stops.length - 1 ? ' term' : '';
-        return `<li class="pick${term}" data-pick="${index}"><a class="pick-link" href="${pickHref(stop)}" rel="nofollow">
+        return `${road}<li class="pick${term}" data-pick="${index}"><a class="pick-link" href="${pickHref(stop)}" rel="nofollow">
           <span class="chev">›</span>${escape(stop.description)}</a></li>`;
       })
       .join('');
@@ -1044,10 +1100,11 @@ function renderMissing(svc) {
   el.head.innerHTML = '';
   el.notices.innerHTML = '';
   const name = svc ? `There's no bus service ${escape(svc)}.` : "That's not a bus service number.";
+  el.body.classList.add('rt-ended');
   el.body.innerHTML = `
     <p class="rt-sec">No such service</p>
     <div class="guard">${name} Check the number on the stop's pole or on the board.
-      <div class="g-actions"><a href="/">← Back to board</a></div>
+      <div class="g-actions"><a href="/">See buses near you</a></div>
     </div>`;
 }
 
@@ -1057,6 +1114,7 @@ function renderFailed() {
   // reason dropStatic leaves the static route in place here.
   if (!serverHead) el.head.innerHTML = '';
   el.notices.innerHTML = '';
+  el.body.classList.add('rt-ended');
   el.body.innerHTML = `
     <div class="guard">Could not load this route. Check your connection.
       <div class="g-actions"><button type="button" data-act="retry">Try again</button></div>
@@ -1133,10 +1191,11 @@ function applyFix(lat, lon) {
     originRaw: '{"mode":"gps"}',
     locRaw: JSON.stringify({ lat, lon }),
     directions: route.directions,
+    preferDirection: route.directions[dirIndex]?.direction ?? null,
   });
+  notices = resolved.notices;
   if (resolved.state === 'anchored') {
-    notices = [];
-    setAnchor(resolved.stop, 'nearest');
+    setAnchor(resolved.stop, 'nearest', resolved.direction);
     return;
   }
   if (resolved.state === 'guard') {
@@ -1156,7 +1215,8 @@ function updateLocDoor() {
   if (!door) return;
   door.classList.toggle('busy', locBusy);
   door.disabled = locBusy;
-  door.textContent = locBusy ? '📍 Locating…' : '📍 Use my location';
+  const label = door.querySelector('.loc-door-label');
+  if (label) label.textContent = locBusy ? 'Locating…' : 'Use my location';
   if (note) note.hidden = !locDenied;
 }
 
@@ -1202,7 +1262,7 @@ function onDirTap(target) {
         translated = { stop: t.stop, distanceM: t.distanceM };
         dirIndex = idx;
       } else {
-        // No return stop within reach: no fake anchor — the picker for that
+        // No translated stop within reach: no fake anchor — the picker for that
         // direction, with the sentence saying why. The anchor and the URL keep
         // the original stop, so toggling back restores everything.
         dirNotice = `${serviceNo} doesn't stop near ${anchor.stop.description} on the way to ${targetDir.destination.description}.`;
@@ -1216,6 +1276,8 @@ function onDirTap(target) {
     expanded = new Map();
     arrivalsByCode = new Map();
     arrivalsFresh = false;
+    arrivalsAsOf = null;
+    arrivalsHeldUntil = 0;
     renderAll();
     void refreshArrivals();
     return;
@@ -1241,6 +1303,28 @@ function onDirTap(target) {
 
 // --- wiring -------------------------------------------------------------------------
 
+/** Names the page the rider came from and uses history when that page is ours. */
+function wireBackLink() {
+  const link = document.querySelector('.back a');
+  if (!link) return;
+  const back = backLink({
+    referrer: document.referrer,
+    siteOrigin: location.origin,
+    path: location.pathname,
+  });
+  link.textContent = back.label;
+  link.setAttribute('href', back.href);
+  if (!back.back) return;
+
+  link.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (history.length > 1) {
+      event.preventDefault();
+      history.back();
+    }
+  });
+}
+
 function onAction(event) {
   const act = event.target.closest('[data-act]');
   if (act) {
@@ -1256,8 +1340,8 @@ function onAction(event) {
         return;
       case 'use-anyway':
         if (guardSuggestion) {
-          notices = [];
-          setAnchor(guardSuggestion.stop, 'nearest');
+          notices = notices.filter((notice) => notice.reason === 'switched-direction');
+          setAnchor(guardSuggestion.stop, 'nearest', guardSuggestion.direction);
         }
         return;
       case 'dismiss-guard':
@@ -1340,8 +1424,23 @@ window.addEventListener('appinstalled', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void refreshArrivals();
+  if (document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (mode === 'anchored') {
+    if (arrivalsFresh && arrivalsAsOf !== null && now - arrivalsAsOf > REFRESH_ON_VIEW_MS) {
+      arrivalsHeldUntil = now + HOLD_MS;
+      renderBody();
+    }
+  } else if ((mode === 'picker' || mode === 'guard') && hat !== 'change') {
+    if (nextFresh && nextAsOf !== null && now - nextAsOf > REFRESH_ON_VIEW_MS) {
+      nextHeldUntil = now + HOLD_MS;
+      renderNext();
+    }
+  }
+  void refreshArrivals();
 });
+
+window.addEventListener('online', () => void refreshArrivals());
 
 setInterval(() => void refreshArrivals(), REFRESH_MS);
 setInterval(() => {
@@ -1350,6 +1449,8 @@ setInterval(() => {
 }, TICK_MS);
 
 // --- boot ------------------------------------------------------------------------------
+
+wireBackLink();
 
 if (!serviceNo) {
   renderMissing(null);
