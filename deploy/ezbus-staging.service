@@ -1,0 +1,24 @@
+# systemd user unit for the ezbus test copy on as1. deploy/staging.sh installs it to ~/.config/systemd/user/.
+[Unit]
+Description=ezbus staging: test copy before production (tailnet only)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/ezbus-staging
+Environment=NODE_ENV=production
+Environment=PORT=8830
+# tailscale serve is the only way in; without this the app would also listen on the LAN.
+Environment=BIND_HOST=127.0.0.1
+# The same heap limit as k8s/bus-arrival.yaml.
+Environment=NODE_OPTIONS=--max-old-space-size=384
+# LTA_ACCOUNT_KEY. Optional: without the file the app runs in mock mode.
+EnvironmentFile=-%h/apps/ezbus-staging.env
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/mise/shims/node dist/index.js
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -79,11 +79,31 @@ LTA_ACCOUNT_KEY=... npm start   # against the real API
 Geolocation needs a secure context. `localhost` counts as one; a bare LAN IP
 does not, so test on localhost or through the tunnel.
 
+## Try a change on as1 before production
+
+A push to `main` builds the image production pulls, so push the change to another
+branch and deploy that from sovrin:
+
+```sh
+git push origin HEAD:refs/heads/<branch>
+deploy/staging.sh            # this checkout's HEAD; or deploy/staging.sh origin/<branch>
+```
+
+It runs the tests on as1, restarts `ezbus-staging.service` on `127.0.0.1:8830`, and
+goes back to the previous deploy if the new one is not healthy. Once, on as1:
+
+- `tailscale serve --bg --https=8447 http://127.0.0.1:8830` gives it an HTTPS
+  address on the tailnet, which geolocation needs.
+- For real timings, put `LTA_ACCOUNT_KEY=...` in `~/apps/ezbus-staging.env`
+  (`chmod 600`), then `systemctl --user restart ezbus-staging.service`. Without it
+  the copy runs in mock mode. Its calls count towards that key's quota.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `8080` | Listen port |
+| `BIND_HOST` | _unset_ | Address to listen on. Unset ⇒ every interface |
 | `LTA_ACCOUNT_KEY` | _unset_ | DataMall key. Unset ⇒ mock mode |
 | `ARRIVAL_TTL_MS` | `15000` | Arrival cache TTL |
 | `STOP_REFRESH_MS` | `86400000` | Stop-list reload interval |
