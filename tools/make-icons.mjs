@@ -1,5 +1,6 @@
-// Renders the ezbus home-screen icons from the same geometry as the favicon in
-// index.html — a mosaic-turquoise tile with the board's own double decker on it.
+// Renders the ezbus home-screen icons and favicon.ico from the same geometry as
+// the inline favicon in index.html — a mosaic-turquoise tile with the board's own
+// double decker on it.
 // (The 1200×630 Open Graph card used to be drawn here too; it now sets real type,
 // which an SDF cannot, and lives in tools/og-card.html + tools/make-og-card.mjs.)
 //
@@ -132,9 +133,32 @@ function png(raw, width, height) {
   ]);
 }
 
+function ico(sizes) {
+  const images = sizes.map((size) => png(render(size), size, size));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let offset = head.length;
+  images.forEach((image, i) => {
+    const at = 6 + 16 * i;
+    head[at] = sizes[i];
+    head[at + 1] = sizes[i];
+    head.writeUInt16LE(1, at + 4);
+    head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(image.length, at + 8);
+    head.writeUInt32LE(offset, at + 12);
+    offset += image.length;
+  });
+  return Buffer.concat([head, ...images]);
+}
+
 for (const size of [180, 192, 512]) {
   const out = new URL(`../public/icon-${size}.png`, import.meta.url);
   writeFileSync(out, png(render(size), size, size));
   console.log(`public/icon-${size}.png`);
 }
+
+const icoOut = new URL('../public/favicon.ico', import.meta.url);
+writeFileSync(icoOut, ico([16, 32, 48]));
+console.log('public/favicon.ico');
 

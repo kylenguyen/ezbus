@@ -54,3 +54,44 @@ describe('icons', () => {
     assert.ok(!cssSource.includes('.service > .eta:last-child'));
   });
 });
+
+describe('favicon and icon links', () => {
+  const pngTag = '<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />';
+
+  it('every page links the PNG icon before the drawn one', () => {
+    const pages = ['index.html', 'stop.html', 'route.html', 'buses.html'];
+    for (const name of pages) {
+      const page = readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+      assert.equal(page.split(pngTag).length - 1, 1, `${name} has one PNG icon tag`);
+      const svgAt = page.indexOf('href="data:image/svg+xml,');
+      assert.ok(svgAt >= 0, `${name} links the drawn SVG icon`);
+      assert.ok(page.indexOf(pngTag) < svgAt, `${name} puts the PNG icon before the SVG`);
+
+      const start = page.lastIndexOf('<link', svgAt);
+      const end = page.indexOf('"', page.indexOf('</svg>', svgAt));
+      const svgTag = page.slice(start, end + 1);
+      assert.ok(svgTag.includes('type="image/svg+xml"'), `${name} SVG tag carries its type`);
+      assert.ok(svgTag.includes('sizes="any"'), `${name} SVG tag carries sizes="any"`);
+    }
+  });
+
+  it('the PNG icon is a 192 pixel square', () => {
+    const png = readFileSync(new URL('../public/icon-192.png', import.meta.url));
+    assert.equal(png.readUInt32BE(16), 192);
+    assert.equal(png.readUInt32BE(20), 192);
+  });
+
+  it('favicon.ico holds three PNG sizes', () => {
+    const ico = readFileSync(new URL('../public/favicon.ico', import.meta.url));
+    assert.equal(ico.subarray(0, 6).toString('hex'), '000001000300');
+    assert.equal(ico.readUInt16LE(4), 3);
+    const sizes = [16, 32, 48];
+    sizes.forEach((size, i) => {
+      const at = 6 + 16 * i;
+      assert.equal(ico.readUInt8(at), size);
+      assert.equal(ico.readUInt8(at + 1), size);
+      const offset = ico.readUInt32LE(at + 12);
+      assert.equal(ico.subarray(offset, offset + 4).toString('hex'), '89504e47');
+    });
+  });
+});
