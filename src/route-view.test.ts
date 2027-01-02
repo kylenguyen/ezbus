@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
  * are covered by route-logic.test.ts.
  */
 const routeSource = readFileSync(new URL('../public/route.js', import.meta.url), 'utf8');
+const stylesSource = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
 
 function fn(name: string): string {
   const from = routeSource.indexOf(`function ${name}(`);
@@ -41,5 +42,23 @@ describe('route page view', () => {
       fn('userDistanceM').includes("?? { mode: 'gps' }"),
       'a fix with no origin record must count as the rider’s position',
     );
+  });
+
+  it('holds the live part to the bottom of the screen', () => {
+    assert.ok(
+      stylesSource.includes(
+        '#rt-body { min-height: calc(100vh - 9rem); min-height: calc(100svh - 9rem); }',
+      ),
+    );
+    assert.ok(!stylesSource.includes('#rt-body > .sk-spine'));
+  });
+
+  it('lets go of the space when the page ends in a message', () => {
+    assert.ok(fn('renderMissing').includes("classList.add('rt-ended')"));
+    assert.ok(fn('renderFailed').includes("classList.add('rt-ended')"));
+    const all = fn('renderAll');
+    const removeAt = all.indexOf("classList.remove('rt-ended')");
+    assert.notEqual(removeAt, -1);
+    assert.ok(removeAt < all.indexOf('renderHead()'));
   });
 });

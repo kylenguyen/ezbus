@@ -487,6 +487,7 @@ async function refreshNext() {
 // --- rendering ----------------------------------------------------------------
 
 function renderAll() {
+  el.body.classList.remove('rt-ended');
   renderHead();
   renderNotices();
   renderBody();
@@ -1099,6 +1100,7 @@ function renderMissing(svc) {
   el.head.innerHTML = '';
   el.notices.innerHTML = '';
   const name = svc ? `There's no bus service ${escape(svc)}.` : "That's not a bus service number.";
+  el.body.classList.add('rt-ended');
   el.body.innerHTML = `
     <p class="rt-sec">No such service</p>
     <div class="guard">${name} Check the number on the stop's pole or on the board.
@@ -1112,6 +1114,7 @@ function renderFailed() {
   // reason dropStatic leaves the static route in place here.
   if (!serverHead) el.head.innerHTML = '';
   el.notices.innerHTML = '';
+  el.body.classList.add('rt-ended');
   el.body.innerHTML = `
     <div class="guard">Could not load this route. Check your connection.
       <div class="g-actions"><button type="button" data-act="retry">Try again</button></div>

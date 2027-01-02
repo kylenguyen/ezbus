@@ -2751,8 +2751,12 @@ a.card-link {
   background: var(--border);
 }
 
-/* The list keeps the text below it off screen until the route lands. */
-#rt-body > .sk-spine { min-height: 100vh; min-height: 100svh; }
+/* The live part always reaches the bottom of the screen, so the written facts
+   below it start off screen and nothing in view moves when the route lands,
+   however short the route. 9rem is less than the masthead, the back link and
+   the header above it. A page that ends in a message lets go of the space. */
+#rt-body { min-height: calc(100vh - 9rem); min-height: calc(100svh - 9rem); }
+#rt-body.rt-ended { min-height: 0; }
 
 /* Very narrow phones: the spine gives up the right-edge stop codes before it
    crushes the names; the anchor panel's arrivals already drop their third
