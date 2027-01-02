@@ -988,8 +988,10 @@ input[type='search']::-webkit-search-cancel-button {
   filter: brightness(0.92);
 }
 
+/* Third line of the masthead: it qualifies the tagline's "live", and the masthead's
+   own padding keeps it clear of the board. */
 #sched-key {
-  margin: 0 0 0.5rem;
+  margin: 0.15rem 0 0;
 }
 
 /* --- board --- */
@@ -1397,8 +1399,10 @@ input[type='search']::-webkit-search-cancel-button {
   border-top: 1px solid var(--border);
 }
 
+/* Baseline, so the service number and all three times read straight across. Centred,
+   the later times sank below the first, whose cell also holds the crowding label. */
 .service {
-  align-items: center;
+  align-items: first baseline;
   padding-top: 0.55rem;
   padding-bottom: 0.55rem;
 }
@@ -1663,8 +1667,14 @@ input[type='search']::-webkit-search-cancel-button {
   overflow: hidden;
   color: var(--muted);
   font-size: var(--t-2);
+  line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The top margin keeps a long name clear of the crowding label it runs under. */
+.service > .service-to {
+  margin-top: 0.3rem;
 }
 
 /* The button that unfolds the rest of a long stop's services, last in the card
@@ -2830,7 +2840,7 @@ a.card-link {
 /* Rows and their placeholder bars share one height, so a row replaces a bar
    in place. */
 #sp-arrivals .service,
-#sp-arrivals .sk-row { min-height: 5.4rem; align-content: center; }
+#sp-arrivals .sk-row { min-height: 5.7rem; align-content: center; }
 
 /* The plate's verbs — Share, and the flip to the opposite kerb. The .g-actions
    idiom (bare accent verbs, 44px targets) on the plate's own surface. */
@@ -2862,7 +2872,6 @@ a.card-link {
    number keeps its place in the board grid above and below it. */
 .sp-svc-status {
   grid-column: 2 / -1;
-  align-self: center;
   color: var(--muted);
   font-size: var(--t-2);
   text-align: right;
