@@ -3047,6 +3047,10 @@ h1.card-title {
   border-top: 1px solid var(--border);
 }
 
+/* Each bus is two rows: its number and where it goes, then its times. */
+.sp-week .sp-to { text-align: left; color: var(--muted); }
+.sp-week .sp-times td { border-top: 0; padding-top: 0; }
+
 /* Nearby-stop rows: the .rt-results idiom — name leads, road and distance
    trail right, the whole row one 44px link. `.rt-stops` is the route page's
    server-rendered stop list (an <ol> — the order is the route — so the

@@ -537,6 +537,7 @@ function schedRows() {
           // "off-peak" instead of orphaning the unit onto its own line.
           offpeak ? `<span class="sp-offpeak">off-peak <b>${escape(offpeak)}</b></span>` : ''
         }</span>
+        ${serviceTo(svc.towards)}
       </li>`;
     })
     .join('');

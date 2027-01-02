@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { RouteDirection, RouteService } from './routes.js';
-import { firstBusesFor, towardsFor } from './service-facts.js';
+import { firstBusesFor, scheduledTowards, towardsFor } from './service-facts.js';
 import type { StopService } from './types.js';
 
 const makeRoute = (
@@ -81,6 +81,38 @@ describe('towardsFor', () => {
 
   it('says nothing when nothing is known', () => {
     assert.equal(towardsFor('10001', { destinationCode: null }, null, () => null), null);
+  });
+});
+
+describe('scheduledTowards', () => {
+  it('names the last stop of the direction that leaves here', () => {
+    const names = (code: string) => (code === '99999' ? 'Blk 112' : null);
+    const route = makeRoute({ 1: ['10001', '99999'] });
+    assert.equal(scheduledTowards('10001', route, names), 'to Blk 112');
+  });
+
+  it('names where a loop turns', () => {
+    const loop = makeRoute(
+      { 1: ['10001', '10009', '10001'] },
+      { loop: true, loopDesc: 'Lor 2 Toa Payoh' },
+    );
+    assert.equal(scheduledTowards('10001', loop, () => null), 'Loop at Lor 2 Toa Payoh');
+  });
+
+  it('says Ends here at the last stop of every direction', () => {
+    const names = (code: string) => (code === '99999' ? 'Last Stop' : null);
+    const route = makeRoute({
+      1: ['10001', '99999'],
+      2: ['20002', '99999'],
+    });
+    assert.equal(scheduledTowards('99999', route, names), 'Ends here');
+  });
+
+  it('is null for an unknown route or an unnamed last stop', () => {
+    assert.equal(scheduledTowards('10001', null, () => null), null);
+
+    const route = makeRoute({ 1: ['10001', '99999'] });
+    assert.equal(scheduledTowards('10001', route, () => null), null);
   });
 });
 

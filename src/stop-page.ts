@@ -1,4 +1,4 @@
-import type { BusStop, NearbyStop, StopService } from './types.js';
+import type { BusStop, NearbyStop, StopService, StopServiceTowards } from './types.js';
 
 /**
  * The stop page's server-rendered static body — everything stable about a stop
@@ -155,13 +155,16 @@ export const buildStopArrivals = (count: number): string => {
  * soon as /api/stop lands; with no services (or a cold route index) the
  * section stays as empty as the shell's.
  */
-export const buildStopSched = (services: StopService[]): string => {
+export const buildStopSched = (services: StopServiceTowards[]): string => {
   if (services.length === 0) return STOP_SCHED_TARGET;
   const rows = services
     .map((service) => {
       const no = escapeHtml(service.serviceNo);
+      const to = service.towards === null ? '' : escapeHtml(service.towards);
       return (
         `<tr><th scope="row"><a class="service-no" href="/bus/${no}">${no}</a></th>` +
+        `<td class="sp-to" colspan="3">${to}</td></tr>` +
+        `<tr class="sp-times"><td></td>` +
         `<td>${daySpan(service, 'wd')}</td>` +
         `<td>${daySpan(service, 'sat')}</td>` +
         `<td>${daySpan(service, 'sun')}</td></tr>`

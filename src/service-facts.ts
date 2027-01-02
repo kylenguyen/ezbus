@@ -37,6 +37,31 @@ export const towardsFor = (
   return null;
 };
 
+/**
+ * Where a service goes from this stop by the route list alone: `to Blk 112`,
+ * `Loop at Lor 2 Toa Payoh`, `Ends here`, or null when unknown.
+ */
+export const scheduledTowards = (
+  code: string,
+  route: RouteService | null,
+  nameOf: (code: string) => string | null,
+): string | null => {
+  const towards = towardsFor(code, { destinationCode: null }, route, nameOf);
+  if (towards !== null) return towards;
+  if (!route) return null;
+
+  let found = false;
+  for (const direction of [1, 2] as const) {
+    const stops = route.directions.get(direction)?.stops;
+    if (!stops) continue;
+    const index = stops.indexOf(code);
+    if (index < 0) continue;
+    if (index !== stops.length - 1) return null;
+    found = true;
+  }
+  return found ? 'Ends here' : null;
+};
+
 const VALID_TIME = /^([01]\d|2[0-3])[0-5]\d$/;
 
 /**

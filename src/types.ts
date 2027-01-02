@@ -112,6 +112,11 @@ export interface StopService {
   freq: ServiceFreq;
 }
 
+/** A service at a stop, with where it is headed from there. */
+export interface StopServiceTowards extends StopService {
+  towards: string | null;
+}
+
 /**
  * A route stop joined against the stop list for display. When a route record's
  * code is missing from `StopIndex` — the two feeds can drift for a day — the
@@ -166,7 +171,7 @@ export interface StopResponse {
   /** Null when no confident pair exists — the client omits the chip, never
    *  disables it. */
   opposite: Pick<BusStop, 'code' | 'description'> | null;
-  services: StopService[];
+  services: StopServiceTowards[];
   fetchedAt: string;
   mock: boolean;
 }

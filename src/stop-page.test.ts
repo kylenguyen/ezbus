@@ -15,7 +15,7 @@ import {
   hasUsableCoord,
   stopTitle,
 } from './stop-page.js';
-import type { BusStop, NearbyStop, StopService } from './types.js';
+import type { BusStop, NearbyStop, StopServiceTowards } from './types.js';
 
 /**
  * The static stop-page body, pinned by hand-written fixtures — the same
@@ -41,12 +41,13 @@ const NASTY_STOP: BusStop = {
   lon: 103.8,
 };
 
-const service = (serviceNo: string, wdFirst = '0540', wdLast = '2311'): StopService => ({
+const service = (serviceNo: string, wdFirst = '0540', wdLast = '2311'): StopServiceTowards => ({
   serviceNo,
   operator: 'SBST',
   firstBus: { wd: wdFirst, sat: '0545', sun: '0550' },
   lastBus: { wd: wdLast, sat: '2316', sun: '2321' },
   freq: { peak: '06-08', offpeak: '10-15' },
+  towards: 'to Blk 112',
 });
 
 /** Text content of an HTML fragment — tags dropped, entities left alone. */
@@ -156,6 +157,41 @@ describe('buildStopSched', () => {
 
   it('collapses to the shell\'s own empty section when no services call here', () => {
     assert.equal(buildStopSched([]), STOP_SCHED_TARGET);
+  });
+
+  it('writes where each bus goes beside its number', () => {
+    const one = buildStopSched([
+      {
+        ...service('157', '0556', '0011'),
+        firstBus: { wd: '0556', sat: '0601', sun: '0616' },
+        lastBus: { wd: '0011', sat: '0011', sun: '0011' },
+        towards: 'to Blk 112',
+      },
+    ]);
+    assert.ok(
+      one.includes(
+        '<tr><th scope="row"><a class="service-no" href="/bus/157">157</a></th><td class="sp-to" colspan="3">to Blk 112</td></tr><tr class="sp-times"><td></td><td>05:56 – 00:11</td><td>06:01 – 00:11</td><td>06:16 – 00:11</td></tr>',
+      ),
+    );
+  });
+
+  it('leaves the cell empty when the destination is unknown', () => {
+    const html = buildStopSched([{ ...service('157'), towards: null }]);
+    assert.ok(html.includes('<td class="sp-to" colspan="3"></td>'));
+  });
+
+  it('escapes the destination', () => {
+    const html = buildStopSched([{ ...service('157'), towards: 'to A&B' }]);
+    assert.ok(html.includes('to A&amp;B'));
+  });
+
+  it('the drawn timetable names destinations too', () => {
+    const script = readFileSync(new URL('../public/stop.js', import.meta.url), 'utf8');
+    const from = script.indexOf('function schedRows()');
+    assert.notEqual(from, -1, 'schedRows() must exist in stop.js');
+    const end = script.indexOf('\n}\n', from);
+    assert.notEqual(end, -1, 'schedRows() must be a top-level function');
+    assert.ok(script.slice(from, end).includes('serviceTo(svc.towards)'));
   });
 });
 

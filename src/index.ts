@@ -29,7 +29,7 @@ import {
   type RelatedRow,
 } from './route-page.js';
 import { RouteIndex, compareServiceNos, type RouteDirection, type RouteService } from './routes.js';
-import { firstBusesFor, towardsFor } from './service-facts.js';
+import { firstBusesFor, scheduledTowards, towardsFor } from './service-facts.js';
 import { buildSitemap } from './sitemap.js';
 import {
   STOP_ARRIVALS_TARGET,
@@ -58,6 +58,7 @@ import type {
   RouteResponse,
   ServiceTimes,
   StopResponse,
+  StopServiceTowards,
   StopTimes,
 } from './types.js';
 
@@ -130,6 +131,13 @@ const stopTimes = (code: string, found: StopArrivals | null): StopTimes => {
     firstBuses: services.length === 0 ? firstBusesFor(routes.servicesAt(code)) : null,
   };
 };
+
+/** Every service calling at a stop, with where it goes from there by the route list alone. */
+const stopServices = (code: string): StopServiceTowards[] =>
+  routes.servicesAt(code).map((service) => ({
+    ...service,
+    towards: scheduledTowards(code, routes.get(service.serviceNo), (stopCode) => stops.get(stopCode)?.description ?? null),
+  }));
 
 const app = express();
 app.disable('x-powered-by');
@@ -495,7 +503,7 @@ app.get('/api/stop/:code', (req, res) => {
   const body: StopResponse = {
     stop,
     opposite: opposite ? { code: opposite.code, description: opposite.description } : null,
-    services: routes.servicesAt(raw),
+    services: stopServices(raw),
     fetchedAt: new Date().toISOString(),
     mock: mockMode,
   };
@@ -655,7 +663,7 @@ app.get('/stop/:code', (req, res) => {
       )
       .replace(STOP_PLATE_TARGET, buildStopPlate(stop, stops.oppositeOf(stop.code)))
       .replace(STOP_ARRIVALS_TARGET, buildStopArrivals(routes.servicesAt(stop.code).length))
-      .replace(STOP_SCHED_TARGET, buildStopSched(routes.servicesAt(stop.code)))
+      .replace(STOP_SCHED_TARGET, buildStopSched(stopServices(stop.code)))
       .replace(STOP_NEARBY_TARGET, buildStopNearby(nearby) + buildStopJsonLd(stop));
   }
   if (status === 404) {
