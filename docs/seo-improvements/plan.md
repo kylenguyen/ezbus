@@ -555,7 +555,7 @@ Out of scope:
   - none: the script is itself the check; `verify` runs it against a good server and against one with a fault.
 - verify:
   1. `npm run build && (PORT=18091 node dist/index.js > /dev/null 2>&1 & P=$!; sleep 4; node tools/crawl-check.mjs http://localhost:18091; R=$?; kill $P; exit $R)` → expect: exit 0, `crawl-check: 36 pages OK`.
-  2. `D=$(mktemp -d); cp -r dist public data package.json "$D"; ln -s "$PWD/node_modules" "$D/node_modules"; mv "$D/public/favicon.ico" "$D/moved.ico"; (PORT=18092 node "$D/dist/index.js" > /dev/null 2>&1 & P=$!; sleep 4; node tools/crawl-check.mjs http://localhost:18092; echo "exit $?"; kill $P)` → expect: one failure, a `FAIL` line naming `/favicon.ico`, then `exit 1`.
+  2. `D=$(mktemp -d); cp -r dist public data package.json "$D"; ln -s "$PWD/node_modules" "$D/node_modules"; mv "$D/public/favicon.ico" "$D/moved.ico"; (PORT=18092 node "$D/dist/index.js" > /dev/null 2>&1 & P=$!; sleep 4; node tools/crawl-check.mjs http://localhost:18092; R=$?; kill $P; exit $R)` → expect: one failure, a `FAIL` line naming `/favicon.ico`, and exit 1.
 - gate:
   1. Follow Start in `docs/seo-improvements/e2e.md`, then `node tools/crawl-check.mjs http://localhost:8090` → expect: exit 0, `crawl-check: 406 pages OK`.
 - out_of_scope: the depth check, and changing any page to make a check pass. If a page fails a check, report it.
